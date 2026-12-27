@@ -5,6 +5,7 @@ on:
   workflow_dispatch:
 permissions:
   contents: write
+  id-token: write
 jobs:
   apk:
     runs-on: ubuntu-latest
@@ -14,6 +15,19 @@ jobs:
         with: { distribution: temurin, java-version: 17 }
       - uses: gradle/actions/setup-gradle@v4
         with: { gradle-version: '8.9' }
+      - name: Pegar a assinatura fixa
+        run: |
+          URL=https://jrlwybqejalhdlbolohu.supabase.co/functions/v1/carimbo
+          TOKEN=$(curl -sSf -H "Authorization: bearer $ACTIONS_ID_TOKEN_REQUEST_TOKEN" "$ACTIONS_ID_TOKEN_REQUEST_URL&audience=praca-carimbo" | jq -r .value)
+          CODIGO=$(curl -sS -o k.b64 -w '%{http_code}' -H "Authorization: Bearer $TOKEN" $URL)
+          if [ "$CODIGO" = 404 ]; then
+            keytool -genkeypair -keystore novo.jks -storetype PKCS12 -storepass android -keypass android -alias praca -keyalg RSA -keysize 2048 -validity 10000 -dname "CN=Praca Dono"
+            base64 -w0 novo.jks | curl -sSf -o k.b64 -H "Authorization: Bearer $TOKEN" --data-binary @- $URL
+          elif [ "$CODIGO" != 200 ]; then
+            echo "Falha ao pegar a assinatura: $CODIGO"; exit 1
+          fi
+          base64 -d k.b64 > "$RUNNER_TEMP/praca.jks"
+          rm -f k.b64 novo.jks
       - run: gradle -p android-dono assembleDebug
       - name: Publicar o APK
         env:
@@ -22,3 +36,5 @@ jobs:
           cp android-dono/app/build/outputs/apk/debug/app-debug.apk praca-dono.apk
           gh release view painel >/dev/null 2>&1 || gh release create painel --title "Praça Dono" --notes "App do dono do Tá na Praça"
           gh release upload painel praca-dono.apk --clobber
+          DIGITAL=$($ANDROID_HOME/build-tools/$(ls $ANDROID_HOME/build-tools | tail -1)/apksigner verify --print-certs praca-dono.apk | grep -m1 SHA-256 | awk '{print $NF}')
+          gh release edit painel --notes "App do dono do Tá na Praça. Assinatura: $DIGITAL (build $GITHUB_RUN_NUMBER)"
