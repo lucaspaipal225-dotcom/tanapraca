@@ -10,7 +10,7 @@ const digitos=s=>String(s||'').replace(/\D/g,'');
 const zap=f=>{const d=digitos(f);return d.length<=11?'55'+d:d};
 const ler=()=>{try{return JSON.parse(localStorage.getItem('tnp.sessao'))}catch(e){return null}};
 const PAINEL=document.body.dataset.painel==='1';
-let sessao=ler(), eu=null, equipe=false, papel='', aba='inicio', filtro={q:'',cat:''}, aj={}, porVendedor=null;
+let sessao=ler(), eu=null, equipe=false, papel='', aba='inicio', filtro={q:'',cat:'',tipo:'ofereco'}, aj={}, porVendedor=null;
 /* coisas do comprador ficam só no aparelho dele */
 const pega=(k,d)=>{try{const v=JSON.parse(localStorage.getItem('tnp.'+k));return v??d}catch(e){return d}};
 const poe=(k,v)=>{try{localStorage.setItem('tnp.'+k,JSON.stringify(v))}catch(e){}};
@@ -18,7 +18,9 @@ const uid=()=>{const b=crypto.getRandomValues(new Uint8Array(16));b[6]=b[6]&15|6
 const fixo=k=>{let v=pega(k);if(!v){v=uid();poe(k,v)}return v};
 const hoje=()=>new Date().toLocaleDateString('sv-SE',{timeZone:'America/Porto_Velho'});
 const emOferta=a=>a.oferta_dia===hoje();
-const falta=a=>a.em_falta||a.estoque===0;
+const falta=a=>a.vendido||a.em_falta||a.estoque===0;
+const rotuloFalta=a=>a.vendido?'Vendido':'Em falta';
+const avisar=body=>chamar('/functions/v1/avisar',{method:'POST',body});
 const rpc=(f,body={})=>db('rpc/'+f,{method:'POST',body});
 
 function guardar(s){sessao=s;try{s?localStorage.setItem('tnp.sessao',JSON.stringify(s)):localStorage.removeItem('tnp.sessao')}catch(e){}}
@@ -57,11 +59,11 @@ const dias=a=>Math.ceil((new Date(a.renovado_em).getTime()+(a.tipo==='procuro'?1
 const quando=d=>new Date(d).toLocaleString('pt-BR',{day:'2-digit',month:'2-digit',hour:'2-digit',minute:'2-digit'});
 const capa=a=>a.fotos.length?`<img src="${esc(foto(a.fotos[0]))}" alt="" loading="lazy">`:(CATS[a.categoria]||['','📦'])[1];
 const precoHtml=a=>emOferta(a)&&a.preco_antes?`<s>${esc(a.preco_antes)}</s> ${esc(a.preco)}`:esc(a.preco);
-const cartao=a=>`<a class="card" href="#/anuncio/${a.id}"><div class="foto">${capa(a)}</div><div class="tx">${a.tipo==='procuro'?'<span class="tag">Procuro</span>':''}${falta(a)?'<span class="tag red">Em falta</span>':''}${emOferta(a)?'<span class="tag">🔥 Hoje</span>':''}<b>${esc(a.titulo)}</b><div class="preco">${precoHtml(a)}</div><div class="meta">📍 ${esc(a.local)}</div></div></a>`;
+const cartao=a=>`<a class="card" href="#/anuncio/${a.id}"><div class="foto">${capa(a)}</div><div class="tx">${a.tipo==='procuro'?'<span class="tag">Procuro</span>':''}${falta(a)?`<span class="tag red">${rotuloFalta(a)}</span>`:''}${emOferta(a)?'<span class="tag">🔥 Hoje</span>':''}<b>${esc(a.titulo)}</b><div class="preco">${precoHtml(a)}</div><div class="meta">📍 ${esc(a.local)}</div></div></a>`;
 const grade=l=>l.length?'<div class="grid">'+l.map(cartao).join('')+'</div>':'<div class="vazio">Nenhum anúncio aqui ainda.</div>';
 const avisoBox=(a,adm)=>`<div class="box"><span class="tag">${esc(a.tipo)}</span>${a.cancelado?'<span class="tag red">Cancelado</span>':''}${a.foto?`<img class="fa" src="${esc(foto(a.foto))}" alt="" loading="lazy">`:''}<h3>${esc(a.titulo)}</h3><p><b>${quando(a.quando)}</b><br>${esc(a.detalhes)}</p>${adm?`<button class="btn line" data-a="cancelar" data-id="${a.id}" data-v="${!a.cancelado}">${a.cancelado?'Reativar':'Cancelar aviso'}</button>`:`<a class="btn line" target="_blank" rel="noopener" href="https://wa.me/?text=${encodeURIComponent((a.cancelado?'CANCELADO: ':'')+a.titulo+'\n'+quando(a.quando)+'\n'+a.detalhes+'\nAviso do Tá na Praça')}">Mandar no WhatsApp</a>`}</div>`;
 const listarAvisos=()=>db('avisos?select=*&order=quando.asc&quando=gte.'+new Date(Date.now()-864e5/4).toISOString());
-const listarAnuncios=async f=>(await db('anuncios?select=*&order=renovado_em.desc&limit=200'+(f||''))).filter(a=>dias(a)>0);
+const listarAnuncios=async f=>(await db('anuncios?select=*&order=renovado_em.desc&limit=200'+(f||''))).filter(a=>dias(a)>0&&!a.vendido);
 const barra=(t,volta='#/')=>`<div class="bar"><a href="${volta}" aria-label="Voltar">‹</a><h1>${t}</h1></div>`;
 const campo=(id,r,extra='',v='')=>`<label for="${id}">${r}</label><input class="in" id="${id}" value="${esc(v)}" ${extra}>`;
 
@@ -96,9 +98,10 @@ const telas={
   <input class="busca" id="q" type="search" aria-label="Buscar" placeholder="O que você está procurando?" value="${esc(filtro.q)}">
   <div class="pills">${[['','Todos'],...Object.entries(CATS).map(([k,v])=>[k,v[1]+' '+v[0]])].map(([k,n])=>`<button class="pill${filtro.cat===k?' on':''}" data-a="cat" data-id="${k}">${n}</button>`).join('')}</div>
   ${cart.length?`<a class="btn" href="#/carrinho">🛒 Ver carrinho (${cart.length})</a>`:''}${pega('pedidos',[]).length?'<a class="btn line" href="#/pedidos">📦 Meus pedidos</a>':''}
+  <button class="btn line" data-a="avisos">${pega('avisos')?'🔕 Desativar avisos':'🔔 Ativar avisos no celular'}</button>
   ${faixa('🔥 Oferta do dia',of)}${faixa('Novidades de quem você segue',nov)}
   <h2>Avisos da cidade</h2>${av.length?'<div class="avisos">'+av.map(a=>avisoBox(a)).join('')+'</div>':'<div class="meta">Nenhum aviso no momento.</div>'}
-  <h2>Anúncios</h2><div id="res"></div>
+  <h2>Anúncios</h2><div class="pills">${[['ofereco','Ofereço'],['procuro','Procuro']].map(([k,n])=>`<button class="pill${filtro.tipo===k?' on':''}" data-a="tipoaba" data-id="${k}">${n}</button>`).join('')}</div><div id="res"></div>
   ${aj.canal?`<a class="btn wa" target="_blank" rel="noopener" href="${esc(aj.canal)}">Seguir o canal no WhatsApp</a>`:''}<a class="btn line" href="#/ajuda">💬 Ajuda: falar com a equipe</a>
   <p class="meta">Veja o produto antes de pagar. A venda é direta com o vendedor. <a href="#/termos">Termos e privacidade</a></p></div>`,depois:filtrar};
  },
@@ -116,7 +119,7 @@ const telas={
   const fav=pega('favs',[]).includes(a.id);
   const entrega=a.tipo==='ofereco'?`<div class="box"><b>Entrega</b>${a.entrega_onde==='Só retirada'?'<p>Só retirada no local</p>':`<p>Prazo: ${esc(a.prazo)}<br>Onde entrega: ${esc(a.entrega_onde)}</p>`}${a.entrega_obs?`<div class="meta">${esc(a.entrega_obs)}</div>`:''}</div>`:'';
   return barra('Anúncio')+(a.fotos.length?'<div class="gal">'+a.fotos.map(f=>`<img src="${esc(foto(f))}" alt="Foto do anúncio">`).join('')+'</div>':'')+`<div class="pad">
-  <span class="tag">${a.tipo==='procuro'?'Procuro':'Ofereço'}</span><span class="tag">${esc(CATS[a.categoria][0])}</span>${falta(a)?'<span class="tag red">Em falta</span>':''}${emOferta(a)?'<span class="tag">🔥 Oferta de hoje</span>':''}
+  <span class="tag">${a.tipo==='procuro'?'Procuro':'Ofereço'}</span><span class="tag">${esc(CATS[a.categoria][0])}</span>${falta(a)?`<span class="tag red">${rotuloFalta(a)}</span>`:''}${emOferta(a)?'<span class="tag">🔥 Oferta de hoje</span>':''}
   <h2>${esc(a.titulo)}</h2><div class="preco">${precoHtml(a)}</div><div class="meta">📍 ${esc(a.local)}${a.estoque>0?' · '+a.estoque+' disponível(is)':''}</div>
   <div class="box" style="margin-top:12px"><p style="white-space:pre-line">${esc(a.descricao)}</p></div>
   ${compra?`<div class="box"><h3>Comprar</h3>${sel('tam','Tamanho',a.tamanhos)}${sel('cor','Cor',a.cores)}${campo('qtd','Quantidade','type="number" min="1" inputmode="numeric"','1')}<button class="btn" data-a="comprar" data-v="ja">Fazer pedido</button><button class="btn line" data-a="comprar">Adicionar ao carrinho</button></div>`:''}
@@ -162,7 +165,7 @@ const telas={
 
 function filtrar(){
   const q=filtro.q.trim().toLowerCase();
-  $('#res').innerHTML=grade((telas.lista||[]).filter(a=>(!filtro.cat||a.categoria===filtro.cat)&&(!q||(a.titulo+' '+a.descricao).toLowerCase().includes(q))));
+  $('#res').innerHTML=grade((telas.lista||[]).filter(a=>a.tipo===filtro.tipo&&(!filtro.cat||a.categoria===filtro.cat)&&(!q||(a.titulo+' '+a.descricao).toLowerCase().includes(q))));
 }
 
 let vez=0;
@@ -196,7 +199,23 @@ const mudar=(id,body)=>db('anuncios?id=eq.'+id,{method:'PATCH',body});
 const acoes={
  recarregar:()=>mostrar(),
  aba(el){aba=el.dataset.id;mostrar()},
- cat(el){filtro.cat=el.dataset.id;document.querySelectorAll('.pill').forEach(p=>p.classList.toggle('on',p===el));filtrar()},
+ cat(el){filtro.cat=el.dataset.id;el.parentNode.querySelectorAll('.pill').forEach(p=>p.classList.toggle('on',p===el));filtrar()},
+ tipoaba(el){filtro.tipo=el.dataset.id;el.parentNode.querySelectorAll('.pill').forEach(p=>p.classList.toggle('on',p===el));filtrar()},
+ async avisos(el){
+  if(!('serviceWorker' in navigator&&'PushManager' in window&&'Notification' in window))return toast('Este celular não aceita avisos pelo navegador. No iPhone, adicione a Praça à tela inicial primeiro.');
+  const sw=await navigator.serviceWorker.register('sw.js');await navigator.serviceWorker.ready;
+  let s=await sw.pushManager.getSubscription();
+  if(pega('avisos')){
+    if(s){await rpc('desinscrever',{p_endpoint:s.endpoint});await s.unsubscribe()}
+    poe('avisos',false);el.textContent='🔔 Ativar avisos no celular';return toast('Avisos desativados.');
+  }
+  if(await Notification.requestPermission()!=='granted')return toast('Os avisos estão bloqueados. Libere as notificações nas configurações do navegador.');
+  const {chave}=await avisar({tipo:'chave'});
+  if(!s)s=await sw.pushManager.subscribe({userVisibleOnly:true,applicationServerKey:chave});
+  const j=s.toJSON();
+  await rpc('inscrever',{p_endpoint:j.endpoint,p_p256dh:j.keys.p256dh,p_auth:j.keys.auth});
+  poe('avisos',true);el.textContent='🔕 Desativar avisos';toast('Avisos ativados!');
+ },
  zap(){marca('tocou',telas.atual.vendedor_id);rpc('contar',{p_anuncio:telas.atual.id,p_tipo:'whatsapp'}).catch(()=>{})},
  favoritar(el){el.textContent=alterna('favs',el.dataset.id)?'❤️ Favorito':'🤍 Favoritar'},
  async seguir(el){const v=el.dataset.id,sim=!pega('segue',[]).includes(v);await rpc('seguir',{p_vendedor:v,p_aparelho:fixo('ap'),p_sim:sim});alterna('segue',v);el.textContent=sim?'Seguindo ✓':'+ Seguir loja'},
