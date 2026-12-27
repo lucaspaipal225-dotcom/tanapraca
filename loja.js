@@ -1,0 +1,97 @@
+'use strict';
+/* telas e ações do vendedor */
+const lista=t=>[...new Set(t.split(',').map(x=>x.trim()).filter(Boolean))].slice(0,12);
+function formAnuncio(a){
+  const op=(l,s)=>l.map(([k,n])=>`<option value="${k}"${k===s?' selected':''}>${n}</option>`).join('');
+  const so=l=>l.map(x=>[x,x]);
+  return `<div class="pad"><label for="tipo">Tipo</label><select class="in" id="tipo">${op([['ofereco','Ofereço'],['procuro','Procuro']],a.tipo)}</select>
+  <label for="categoria">Categoria</label><select class="in" id="categoria">${op(Object.entries(CATS).map(([k,v])=>[k,v[0]]),a.categoria)}</select>
+  ${campo('titulo','Título','maxlength="70"',a.titulo)}${campo('preco','Preço (opcional)','maxlength="24" placeholder="Ex.: R$ 25,00"',a.preco)}
+  <label for="descricao">Descrição</label><textarea class="in" id="descricao" maxlength="400">${esc(a.descricao)}</textarea>${campo('local','Cidade ou região','maxlength="40"',a.local)}
+  <label for="arqs">Fotos (até 3)${a.fotos.length?' — escolher novas troca as atuais':''}</label><input class="in" id="arqs" type="file" accept="image/*" multiple>
+  <label class="check"><input type="checkbox" id="oferta"${emOferta(a)?' checked':''}><span>🔥 Pôr na oferta do dia (vale só hoje)</span></label>${campo('antes','Preço antes da oferta (opcional)','maxlength="24"',a.preco_antes||'')}
+  ${campo('tamanhos','Tamanhos, separados por vírgula (opcional)','placeholder="P, M, G"',(a.tamanhos||[]).join(', '))}${campo('cores','Cores (opcional)','placeholder="Azul, Preta"',(a.cores||[]).join(', '))}
+  ${campo('estoque','Quantidade em estoque (opcional)','type="number" min="0" inputmode="numeric"',a.estoque??'')}
+  <label for="prazo">Prazo de entrega</label><select class="in" id="prazo">${op(so(['A combinar','No mesmo dia','Até 3 dias','Até 7 dias']),a.prazo)}</select>
+  <label for="onde">Onde entrega</label><select class="in" id="onde">${op(so(['Na cidade','Cidade e ramais','Só retirada']),a.entrega_onde)}</select>
+  ${campo('obs','Observação da entrega (opcional)','maxlength="60"',a.entrega_obs||'')}
+  <button class="btn" data-a="publicar">${a.id?'Salvar':'Publicar'}</button></div>`;
+}
+const novoAnuncio=local=>({tipo:'ofereco',categoria:'produtos',titulo:'',preco:'',descricao:'',local,fotos:[],prazo:'A combinar',entrega_onde:'Na cidade'});
+Object.assign(telas,{
+ async conta(){
+  if(!sessao)return barra('Minha conta')+`<div class="pad"><div class="box"><h3>Entrar</h3>${campo('mail','E-mail','type="email" autocomplete="email"')}${campo('senha','Senha (6 ou mais)','type="password" autocomplete="current-password"')}<button class="btn" data-a="entrar">Entrar</button><button class="btn line" data-a="criar">Criar conta</button><label class="check"><input type="checkbox" id="aceito"><span>Para criar conta: li e aceito os <a href="#/termos">Termos e a Privacidade</a>.</span></label></div><p class="meta">Só precisa de conta quem vai anunciar.</p></div>`;
+  if(!eu)return barra('Seus dados')+`<div class="pad"><div class="box">${campo('nome','Seu nome ou da loja','maxlength="60"')}${campo('cidade','Cidade','maxlength="60"','Nova Mamoré')}${campo('fone','WhatsApp com DDD','type="tel" placeholder="(69) 9 0000-0000"')}<button class="btn" data-a="perfil">Salvar</button><button class="btn line" data-a="sair">Sair</button></div></div>`;
+  const [an,peds,avs,nums,den,pergs]=await Promise.all([
+    db('anuncios?select=*,contadores(visitas,cliques_whatsapp)&order=criado_em.desc&vendedor_id=eq.'+sessao.id),
+    db('pedidos?select=id,itens,total,nome,fone,modo,endereco,situacao,criado_em&order=criado_em.desc&limit=30&vendedor_id=eq.'+sessao.id),
+    db('avaliacoes?select=id,gostou,motivo,texto&order=criado_em.desc&limit=20&vendedor_id=eq.'+sessao.id),
+    rpc('numeros_loja'),rpc('minhas_denuncias'),
+    db('perguntas?select=id,pergunta,anuncio_id,anuncios!inner(titulo,vendedor_id)&resposta=eq.&anuncios.vendedor_id=eq.'+sessao.id)]);
+  telas.meus=an;
+  const c=a=>[].concat(a.contadores||[])[0]||{},soma=f=>an.reduce((t,a)=>t+(Number(c(a)[f])||0),0);
+  const bt=(p,st,t,cl='')=>`<button class="btn ${cl}" data-a="pedidost" data-id="${p.id}" data-v="${st}">${t}</button>`;
+  const ped=peds.map(p=>pedidoBox(p,p.nome,`<a class="btn line" target="_blank" rel="noopener" href="https://wa.me/${zap(p.fone)}">Chamar o cliente</a>`+(p.situacao==='novo'?bt(p,'aceito','Aceitar')+bt(p,'recusado','Recusar','red'):p.situacao==='aceito'&&p.modo==='Entrega'?bt(p,'saiu','Saiu para entrega'):''))).join('');
+  const reclama=avs.filter(a=>!a.gostou);
+  return barra('Minha loja')+`<div class="pad">${eu.situacao!=='ativo'?`<div class="box"><span class="tag red">Conta ${esc(eu.situacao)}</span></div>`:'<a class="btn" href="#/anunciar">Anunciar</a><a class="btn line" href="#/divulgar">📣 Divulgação da semana</a>'}
+  <a class="btn line" href="#/loja/${sessao.id}">Ver minha loja</a><a class="btn line" href="#/ajuda">💬 Ajuda</a>${equipe?'<a class="btn line" href="painel.html">Painel da equipe</a>':''}
+  <div class="stats" style="margin-top:12px">${[[an.filter(a=>dias(a)>0).length,'anúncios no ar'],[soma('visitas'),'vezes que abriram seus produtos'],[soma('cliques_whatsapp'),'chamadas no WhatsApp'],[nums.seguidores,'seguidores'],[nums.acessos??'Novo',nums.acessos==null?'você está entre os primeiros':'acessos à Praça']].map(x=>`<div class="box"><b>${x[0]}</b><span class="meta">${x[1]}</span></div>`).join('')}</div>
+  ${aj.planos?`<div class="box"><h3>Planos para vendedores</h3><p>Grátis: R$ 0<br>Plano vendedor: R$ ${Number(aj.plano_vendedor)} por mês<br>Plano loja: R$ ${Number(aj.plano_loja)} por mês</p><div class="meta">Valor fixo, sem comissão por venda.</div></div>`:''}
+  <h2>Pedidos da minha loja</h2>${ped||'<p class="meta">Nenhum pedido ainda.</p>'}
+  ${pergs.length?'<h2>Perguntas para responder</h2>'+pergs.map(p=>`<a class="box bloco" href="#/anuncio/${p.anuncio_id}"><b>${esc(p.pergunta)}</b><div class="meta">${esc(p.anuncios.titulo)} · toque para responder</div></a>`).join(''):''}
+  ${den.length?'<h2>Denúncias recebidas</h2>'+den.map(d=>`<div class="box"><span class="tag red">${esc(d.motivo)}</span><p>${esc(d.texto)}<br><span class="meta">${esc(d.titulo||'')}</span></p><label for="df-${d.id}">Sua versão</label><textarea class="in" id="df-${d.id}" maxlength="500">${esc(d.defesa)}</textarea><button class="btn line" data-a="defender" data-id="${d.id}">Enviar defesa</button></div>`).join(''):''}
+  ${reclama.length?'<h2>O que melhorar</h2>'+reclama.map(a=>`<div class="box"><b>${esc(a.motivo)}</b><p>${esc(a.texto)}</p></div>`).join(''):''}
+  <h2>Meus anúncios</h2>${an.map(a=>{const d=dias(a),op=[...a.tamanhos,...a.cores];return `<div class="box"><b>${esc(a.titulo)}</b><div class="meta">${d>0?'No ar por mais '+d+' dia(s)':'Vencido'} · ${Number(c(a).visitas)||0} visita(s) · ${Number(c(a).cliques_whatsapp)||0} no WhatsApp${a.estoque!=null?' · estoque: '+a.estoque:''}</div>${a.estoque>0?`<button class="btn line" data-a="menos" data-id="${a.id}">Vendi 1 (−1 no estoque)</button>`:''}${op.length?'<div class="meta">Toque para marcar em falta:</div><div class="pills">'+op.map(o=>`<button class="pill${a.falta.includes(o)?' on':''}" data-a="opfalta" data-id="${a.id}" data-v="${esc(o)}">${esc(o)}${a.falta.includes(o)?' (em falta)':''}</button>`).join('')+'</div>':''}<div class="row"><a class="btn line" href="#/anunciar/${a.id}">Editar</a><button class="btn line" data-a="falta" data-id="${a.id}" data-v="${!a.em_falta}">${a.em_falta?'Tem de novo':'Em falta'}</button></div><div class="row"><button class="btn line" data-a="renovar" data-id="${a.id}">Renovar</button><button class="btn red" data-a="apagar" data-id="${a.id}">Excluir</button></div></div>`}).join('')||'<div class="vazio">Você ainda não anunciou.</div>'}
+  <button class="btn red" data-a="sair">Sair da conta</button></div>`;
+ },
+ async anunciar(id){
+  if(!eu){location.replace('#/conta');return ''}
+  let a=novoAnuncio(eu.cidade);
+  if(id){a=(await db('anuncios?select=*&id=eq.'+encodeURIComponent(id)+'&vendedor_id=eq.'+sessao.id))[0];if(!a){location.replace('#/conta');return ''}}
+  telas.editando=a;
+  return barra(id?'Editar anúncio':'Anunciar','#/conta')+formAnuncio(a);
+ },
+ async divulgar(id){
+  if(!eu){location.replace('#/conta');return ''}
+  const [an,peds]=await Promise.all([listarAnuncios('&vendedor_id=eq.'+sessao.id),db('divulgacoes?select=*,anuncios(titulo)&order=criado_em.desc&limit=20&vendedor_id=eq.'+sessao.id)]);
+  const semana=peds.filter(p=>p.plano==='gratis'&&p.situacao!=='recusado'&&Date.now()-new Date(p.criado_em)<7*864e5);
+  const usada=semana.length>=aj.gratis_semana?semana[semana.length-1]:null;
+  const historico=peds.length?'<h2>Meus pedidos</h2>'+peds.map(p=>`<div class="box"><b>${esc(p.anuncios?.titulo)}</b><div class="meta">${p.destino==='meu'?'No meu grupo':'Grupos do Tá na Praça'} · ${quando(p.criado_em)}</div><span class="tag${p.situacao==='recusado'?' red':''}">${p.plano==='paga'&&!p.pago?'Falta pagar R$ '+Number(p.valor):SITUACOES[p.situacao]}</span></div>`).join(''):'';
+  let corpo;
+  if(usada&&!aj.cobranca)corpo=`<div class="box">Você já pediu a divulgação grátis desta semana. O próximo pedido libera em ${Math.max(1,Math.ceil((new Date(usada.criado_em).getTime()+7*864e5-Date.now())/864e5))} dia(s).</div>`;
+  else if(!an.length)corpo='<div class="vazio">Primeiro publique um anúncio.</div><a class="btn" href="#/anunciar">Anunciar</a>';
+  else corpo=`<p>${usada?'Você já usou a grátis desta semana.':'A equipe divulga um anúncio seu sem pagar nada, '+aj.gratis_semana+' vez(es) por semana.'}</p><label for="danuncio">Qual anúncio?</label><select class="in" id="danuncio">${an.map(a=>`<option value="${a.id}"${a.id===id?' selected':''}>${esc(a.titulo)}</option>`).join('')}</select>
+  <label for="ddestino">Onde divulgar?</label><select class="in" id="ddestino"><option value="meu">Em um grupo meu (coloco o link)</option><option value="praca">Nos grupos do Tá na Praça</option></select>
+  ${campo('dlink','Link do grupo do WhatsApp','type="url" inputmode="url" placeholder="https://chat.whatsapp.com/..."')}<p class="meta">A equipe pede para entrar no grupo e só posta se o administrador aceitar.</p>${usada?'':'<button class="btn" data-a="pedir">Pedir divulgação grátis</button>'}${aj.cobranca?`<button class="btn line" data-a="pedir" data-v="paga">Divulgação paga: R$ ${Number(aj.preco)}</button>${aj.pix?`<p class="meta">Pix: ${esc(aj.pix)}. Entra na fila depois que a equipe confirmar.</p>`:''}`:''}`;
+  return barra('Divulgação grátis','#/conta')+`<div class="pad">${corpo}${historico}</div>`;
+ },
+});
+Object.assign(acoes,{
+ async publicar(){
+  const a=telas.editando,estoque=val('estoque'),oferta=$('#oferta').checked;
+  const d={tipo:val('tipo'),categoria:val('categoria'),titulo:val('titulo'),preco:val('preco')||'A combinar',descricao:val('descricao'),local:val('local')||'Nova Mamoré',
+    oferta_dia:oferta?hoje():null,preco_antes:val('antes'),tamanhos:lista(val('tamanhos')),cores:lista(val('cores')),estoque:estoque===''?null:Math.max(0,parseInt(estoque,10)||0),prazo:val('prazo'),entrega_onde:val('onde'),entrega_obs:val('obs')};
+  if(d.titulo.length<4)return toast('O título precisa de 4 letras ou mais.');
+  if(d.descricao.length<5)return toast('Escreva uma descrição.');
+  const arqs=[...$('#arqs').files];
+  if(arqs.length>3)return toast('Escolha no máximo 3 fotos.');
+  const novas=[];
+  try{
+    for(const f of arqs){const p=sessao.id+'/'+Date.now().toString(36)+Math.random().toString(36).slice(2,8)+'.jpg';await chamar('/storage/v1/object/fotos/'+p,{method:'POST',body:await reduzir(f),headers:{'Content-Type':'image/jpeg'}});novas.push(p)}
+    if(novas.length)d.fotos=novas;
+    if(a.id){await mudar(a.id,d);if(novas.length)await apagarFotos(a.fotos)}else await db('anuncios',{method:'POST',body:porVendedor?{...d,vendedor_id:porVendedor.id}:d});
+  }catch(e){await apagarFotos(novas);throw e}
+  toast(a.id?'Anúncio salvo.':'Anúncio publicado.');
+  if(PAINEL){porVendedor=null;mostrar()}else location.hash='#/conta';
+ },
+ async menos(el){const a=telas.meus.find(x=>x.id===el.dataset.id);await mudar(a.id,{estoque:Math.max(0,a.estoque-1)});mostrar()},
+ async opfalta(el){const a=telas.meus.find(x=>x.id===el.dataset.id),o=el.dataset.v;await mudar(a.id,{falta:a.falta.includes(o)?a.falta.filter(x=>x!==o):[...a.falta,o]});mostrar()},
+ async pedidost(el){await db('pedidos?id=eq.'+el.dataset.id,{method:'PATCH',body:{situacao:el.dataset.v}});mostrar()},
+ async defender(el){await rpc('defender',{p_id:el.dataset.id,p_texto:val('df-'+el.dataset.id)});toast('Defesa enviada.')},
+ async pedir(el){
+  const destino=val('ddestino'),link=val('dlink');
+  if(destino==='meu'&&!/^https:\/\/chat\.whatsapp\.com\/[A-Za-z0-9_?=&.\/-]+$/.test(link))return toast('Cole o link do grupo (começa com https://chat.whatsapp.com/).');
+  await db('divulgacoes',{method:'POST',body:{anuncio_id:val('danuncio'),destino,link:destino==='meu'?link:'',plano:el.dataset.v||'gratis'}});
+  toast('Pedido enviado. A equipe vai divulgar.');mostrar();
+ }
+});

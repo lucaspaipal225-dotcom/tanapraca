@@ -1,0 +1,75 @@
+'use strict';
+/* painel da equipe */
+const vazio='<div class="meta">Nada por aqui ainda.</div>';
+const um=a=>[].concat(a.contadores||[])[0]||{},soma=(l,f)=>l.reduce((t,x)=>t+(Number(f(x))||0),0);
+const chamarZap=(f,t)=>`<a class="btn line" target="_blank" rel="noopener" href="https://wa.me/${zap(f)}">${t}</a>`;
+telas.equipe=async function(){
+  if(!sessao)return `<div class="bar"><h1>Painel da equipe</h1></div><div class="pad"><div class="box"><h3>Entrar</h3>${campo('mail','E-mail','type="email" autocomplete="email"')}${campo('senha','Senha','type="password" autocomplete="current-password"')}<button class="btn" data-a="entrar">Entrar</button></div></div>`;
+  if(!equipe)return `<div class="bar"><h1>Painel da equipe</h1></div><div class="vazio">Esta conta não tem acesso ao painel.<button class="btn" data-a="sair">Sair</button><a class="btn line" href="./">Ir para a Praça</a></div>`;
+  const dono=papel==='dono',titulo=dono?'Painel do dono':'Atendente';
+  if(porVendedor){telas.editando=novoAnuncio(porVendedor.cidade);return `<div class="bar"><h1>${titulo}</h1></div><div class="pad"><button class="btn line" data-a="voltarpainel">‹ Voltar</button><p><b>Anunciando por ${esc(porVendedor.nome)}</b>. Só publique com o preço que o vendedor mandou.</p></div>${formAnuncio(telas.editando)}`}
+  const [av,den,vend,an,ac,divs,grupos,msgs]=await Promise.all([listarAvisos(),db('denuncias?select=*,anuncios(id,titulo),vendedores(nome,whatsapp,situacao)&order=criado_em.desc&limit=50'),db('vendedores?select=*&order=criado_em.desc'),db('anuncios?select=*,contadores(visitas,cliques_whatsapp)&order=criado_em.desc&limit=500'),db('acessos?select=total'),db('divulgacoes?select=*,anuncios(id,titulo,preco,descricao,categoria),vendedores(nome,whatsapp)&order=criado_em.asc&limit=200'),db('grupos?select=*&order=nome.asc'),db('mensagens?select=*&order=criado_em.desc&limit=300')]);
+  telas.vendedores=vend;
+  const fila=divs.filter(d=>d.situacao==='pendente'&&(d.plano==='gratis'||d.pago));
+  const conversas=new Map();for(const m of [...msgs].reverse())conversas.set(m.conversa,[...(conversas.get(m.conversa)||[]),m]);
+  const semResposta=[...conversas.values()].filter(l=>!l[l.length-1].da_equipe).length;
+  const abertas=den.filter(d=>d.situacao==='nova'||d.situacao==='analisando').length;
+  const abas=[['inicio','Resumo'],['divu','Divulgar ('+fila.length+')'],['pags','Pedidos'],['chat','Chat ('+semResposta+')'],['den','Denúncias ('+abertas+')'],['vend','Vendedores'],['anun','Anúncios'],['avis','Avisos'],['grup','Grupos'],...(dono?[['ajus','Ajustes'],['atend','Atendentes']]:[])];
+  const situacao=(id,v,t,c='line')=>dono?`<button class="btn ${c}" data-a="situacao" data-id="${id}" data-v="${v}">${t}</button>`:'';
+  let h='';
+  if(aba==='inicio')h='<div class="stats">'+[[vend.length,'vendedores'],[an.filter(a=>dias(a)>0).length,'anúncios no ar'],[soma(ac,x=>x.total),'acessos à Praça'],[soma(an,a=>um(a).cliques_whatsapp),'toques no WhatsApp']].map(x=>`<div class="box"><b>${x[0]}</b><span class="meta">${x[1]}</span></div>`).join('')+'</div>';
+  if(aba==='divu')h=fila.map(d=>{const a=d.anuncios||{},link=new URL('./#/anuncio/'+a.id,location.href).href;return `<div class="box"><span class="tag">${d.plano==='paga'?'Paga':'Grátis'}</span><span class="tag">${esc(CATS[a.categoria]?.[0])}</span><h3>${esc(a.titulo)}</h3><div class="meta">${esc(d.vendedores?.nome)} · pedido em ${quando(d.criado_em)}</div><p>${d.destino==='meu'?'Grupo do vendedor':'Grupos do Tá na Praça'}</p>${d.link?`<a class="btn line" target="_blank" rel="noopener" href="${esc(d.link)}">1. Abrir o grupo do vendedor</a>`:''}<a class="btn wa" target="_blank" rel="noopener" href="https://wa.me/?text=${encodeURIComponent(a.titulo+' - '+a.preco+'\n'+a.descricao+'\nVeja no Tá na Praça: '+link)}">${d.link?'2. ':''}Postar no WhatsApp</a><button class="btn" data-a="marcar" data-id="${d.id}" data-v="postado">Marcar como postado</button><button class="btn red" data-a="marcar" data-id="${d.id}" data-v="recusado">Não deu para postar</button>${chamarZap(d.vendedores?.whatsapp,'Falar com o vendedor')}</div>`}).join('')||vazio;
+  if(aba==='pags')h=[...divs].reverse().map(d=>`<div class="box"><b>${esc(d.anuncios?.titulo)}</b><div class="meta">${esc(d.vendedores?.nome)} · ${d.plano==='paga'?'Paga R$ '+Number(d.valor):'Grátis'} · ${d.plano==='paga'&&!d.pago?'aguardando pagamento':SITUACOES[d.situacao]}</div>${d.plano==='paga'&&!d.pago?`<button class="btn" data-a="pago" data-id="${d.id}">Confirmar pagamento</button>`:''}</div>`).join('')||vazio;
+  if(aba==='chat')h=[...conversas].reverse().map(([c,l])=>`<div class="box">${l.map(m=>`<div class="msg${m.da_equipe?' eu':''}">${esc(m.texto)}<div class="meta">${quando(m.criado_em)}</div></div>`).join('')}${l.find(m=>m.fone)?chamarZap(l.find(m=>m.fone).fone,'Chamar no WhatsApp'):''}<label for="t-${c}">Resposta</label><textarea class="in" id="t-${c}" maxlength="500"></textarea><button class="btn" data-a="replica" data-id="${c}">Responder</button></div>`).join('')||vazio;
+  if(aba==='grup')h=`<div class="box"><h3>Adicionar grupo</h3>${campo('gnome','Nome do grupo','maxlength="60"')}${campo('glink','Link do grupo (opcional)','type="url" placeholder="https://chat.whatsapp.com/..."')}${campo('gmax','Máximo de posts por dia','type="number" min="1" max="20"','2')}<button class="btn" data-a="grupo">Adicionar</button></div>`+grupos.map(g=>`<div class="box"><b>${esc(g.nome)}</b><div class="meta">até ${g.max_por_dia} post(s) por dia</div>${g.link?`<a class="btn line" target="_blank" rel="noopener" href="${esc(g.link)}">Abrir grupo</a>`:''}<button class="btn red" data-a="tirargrupo" data-id="${g.id}">Remover</button></div>`).join('');
+  if(aba==='vend')h=vend.map(v=>`<div class="box"><b>${esc(v.nome)}</b> ${v.situacao!=='ativo'?`<span class="tag red">${esc(v.situacao)}</span>`:''}<div class="meta">${esc(v.cidade)} · ${esc(v.whatsapp)}</div>${chamarZap(v.whatsapp,'Chamar no WhatsApp')}${v.situacao==='ativo'?`<button class="btn line" data-a="pelovendedor" data-id="${v.id}">Anunciar pelo vendedor</button>`+situacao(v.id,'suspenso','Suspender','red'):situacao(v.id,'ativo','Liberar')}</div>`).join('')||vazio;
+  if(aba==='anun')h=an.map(a=>`<div class="box"><b>${esc(a.titulo)}</b><div class="meta">${esc(a.preco)} · ${Number(um(a).visitas)||0} visita(s) · ${dias(a)>0?'no ar':'vencido'}</div><div class="row"><a class="btn line" href="./#/anuncio/${a.id}">Ver</a><button class="btn red" data-a="remover" data-id="${a.id}">Remover</button></div></div>`).join('')||vazio;
+  if(aba==='avis')h=`<div class="box"><h3>Novo aviso</h3><label for="atipo">Tipo</label><select class="in" id="atipo">${TIPOS_AVISO.map(t=>`<option>${t}</option>`).join('')}</select>${campo('atit','Título','maxlength="80"')}${campo('aquando','Dia e hora','type="datetime-local"')}<label for="adet">Detalhes</label><textarea class="in" id="adet" maxlength="500"></textarea><label for="afoto">Foto (opcional)</label><input class="in" id="afoto" type="file" accept="image/*"><button class="btn" data-a="aviso">Publicar aviso</button></div>`+av.map(a=>avisoBox(a,true)).join('');
+  if(aba==='den'){
+    const links=await Promise.all(den.map(d=>d.prova?chamar('/storage/v1/object/sign/provas/'+d.prova,{method:'POST',body:{expiresIn:3600}}).then(r=>URL_BASE+'/storage/v1'+r.signedURL).catch(()=>''):''));
+    h=den.map((d,i)=>`<div class="box"><span class="tag red">${esc(d.motivo)}</span><span class="tag">${d.situacao==='falsa'?'Julgada falsa':d.situacao==='procedente'?'Confirmada':'Aberta'}</span><h3>${esc(d.vendedores?.nome)} (${esc(d.vendedores?.situacao)})</h3><p>${esc(d.texto)}<br>Anúncio: ${esc(d.anuncios?.titulo||'removido')}<br>Quem denunciou: ${esc(d.contato)}</p>${links[i]?`<img class="fa" src="${esc(links[i])}" alt="Prova">`:''}<p><b>Defesa:</b> ${esc(d.defesa||'ainda não enviada')}</p>${chamarZap(d.vendedores?.whatsapp,'Falar com o vendedor')}${d.anuncios?`<button class="btn red" data-a="remover" data-id="${d.anuncios.id}">Remover anúncio</button>`:''}${dono&&d.situacao!=='falsa'&&d.situacao!=='procedente'?`<button class="btn line" data-a="julgar" data-id="${d.id}" data-v="falsa">Inocente: liberar</button><button class="btn red" data-a="julgar" data-id="${d.id}" data-v="procedente">Culpado: banir</button>`:''}</div>`).join('')||vazio;
+    telas.den=den;
+  }
+  if(aba==='ajus'&&dono){const n=(id,r,v)=>campo(id,r,'type="number" min="0" inputmode="decimal"',v),ck=(id,r,v)=>`<label class="check"><input type="checkbox" id="${id}"${v?' checked':''}><span>${r}</span></label>`;
+    h=`<div class="box">${ck('jcob','Cobrar divulgação paga',aj.cobranca)}${n('jpreco','Preço da divulgação paga (R$)',aj.preco)}${campo('jpix','Sua chave Pix','maxlength="60"',aj.pix)}${n('jgratis','Divulgações grátis por semana (1 a 7)',aj.gratis_semana)}${ck('jplan','Mostrar planos mensais ao vendedor',aj.planos)}${n('jpv','Plano vendedor (R$/mês)',aj.plano_vendedor)}${n('jpl','Plano loja (R$/mês)',aj.plano_loja)}${n('jlim','Denúncias de golpe para suspender',aj.limite_golpes)}${n('jmin','Mostrar acessos ao vendedor a partir de',aj.min_acessos)}${campo('jsup','WhatsApp de suporte (com DDD)','type="tel"',aj.suporte)}${campo('jcanal','Link do canal no WhatsApp','type="url"',aj.canal)}<button class="btn" data-a="ajustar">Salvar ajustes</button></div>`}
+  if(aba==='atend'&&dono){const l=await rpc('listar_equipe');h=`<div class="box"><h3>Novo atendente</h3><p>A pessoa primeiro cria a conta na Praça (Minha loja → Criar conta). Depois escreva o e-mail dela aqui.</p>${campo('atmail','E-mail','type="email"')}<button class="btn" data-a="atadd">Liberar acesso</button></div>`+l.map(e=>`<div class="box"><b>${esc(e.email)}</b><div class="meta">${e.papel}</div>${e.papel==='atendente'?`<button class="btn red" data-a="atdel" data-id="${e.user_id}">Remover acesso</button>`:''}</div>`).join('')}
+  return `<div class="bar"><h1>${titulo}</h1></div><div class="pad"><div class="pills">${abas.map(([k,n])=>`<button class="pill${aba===k?' on':''}" data-a="aba" data-id="${k}">${n}</button>`).join('')}</div>${h}<button class="btn line" data-a="recarregar">Atualizar</button><button class="btn line" data-a="sair">Sair</button></div>`;
+};
+Object.assign(acoes,{
+ aba(el){aba=el.dataset.id;mostrar()},
+ voltarpainel(){porVendedor=null;mostrar()},
+ pelovendedor(el){porVendedor=telas.vendedores.find(v=>v.id===el.dataset.id);mostrar()},
+ async situacao(el){if(!confirm(el.dataset.v==='ativo'?'Liberar este vendedor?':'Suspender este vendedor? Os anúncios dele saem do ar.'))return;await rpc('mudar_situacao',{p_vendedor:el.dataset.id,p_situacao:el.dataset.v});mostrar()},
+ async julgar(el){
+  const d=telas.den.find(x=>x.id===el.dataset.id),falsa=el.dataset.v==='falsa';
+  if(!confirm(falsa?'Julgar falsa e liberar o vendedor?':'Confirmar a denúncia e banir o vendedor?'))return;
+  await db('denuncias?id=eq.'+d.id,{method:'PATCH',body:{situacao:el.dataset.v}});
+  await rpc('mudar_situacao',{p_vendedor:d.vendedor_id,p_situacao:falsa?'ativo':'banido'});mostrar();
+ },
+ async marcar(el){await db('divulgacoes?id=eq.'+el.dataset.id,{method:'PATCH',body:{situacao:el.dataset.v}});mostrar()},
+ async pago(el){if(!confirm('O Pix caiu na conta?'))return;await db('divulgacoes?id=eq.'+el.dataset.id,{method:'PATCH',body:{pago:true}});mostrar()},
+ async replica(el){const t=val('t-'+el.dataset.id);if(!t)return toast('Escreva a resposta.');await db('mensagens',{method:'POST',body:{conversa:el.dataset.id,da_equipe:true,texto:t}});mostrar()},
+ async grupo(){
+  const link=val('glink');
+  if(val('gnome').length<2)return toast('Escreva o nome do grupo.');
+  if(link&&!link.startsWith('https://chat.whatsapp.com/'))return toast('O link precisa começar com https://chat.whatsapp.com/');
+  await db('grupos',{method:'POST',body:{nome:val('gnome'),link,max_por_dia:Math.min(20,Math.max(1,parseInt(val('gmax'),10)||2))}});mostrar();
+ },
+ async tirargrupo(el){if(!confirm('Remover este grupo?'))return;await db('grupos?id=eq.'+el.dataset.id,{method:'DELETE'});mostrar()},
+ async ajustar(){
+  const n=(i,d)=>{const x=parseFloat(val(i).replace(',','.'));return Number.isFinite(x)&&x>=0?x:d};
+  await db('ajustes?id=eq.1',{method:'PATCH',body:{cobranca:$('#jcob').checked,preco:n('jpreco',30),pix:val('jpix'),gratis_semana:Math.min(7,Math.max(1,Math.round(n('jgratis',1)))),planos:$('#jplan').checked,plano_vendedor:n('jpv',25),plano_loja:n('jpl',60),limite_golpes:Math.min(20,Math.max(1,Math.round(n('jlim',3)))),min_acessos:Math.round(n('jmin',100)),suporte:digitos(val('jsup')),canal:val('jcanal')}});
+  toast('Ajustes salvos.');mostrar();
+ },
+ async atadd(){if(!val('atmail'))return toast('Escreva o e-mail.');await rpc('adicionar_atendente',{p_email:val('atmail')});toast('Acesso liberado.');mostrar()},
+ async atdel(el){if(!confirm('Remover o acesso?'))return;await rpc('remover_atendente',{p_id:el.dataset.id});mostrar()},
+ async aviso(){
+  if(val('atit').length<3||!val('aquando'))return toast('Preencha o título, o dia e a hora.');
+  const f=$('#afoto').files[0];let p='';
+  if(f){p=sessao.id+'/'+Date.now().toString(36)+'.jpg';await chamar('/storage/v1/object/fotos/'+p,{method:'POST',body:await reduzir(f),headers:{'Content-Type':'image/jpeg'}})}
+  await db('avisos',{method:'POST',body:{tipo:val('atipo'),titulo:val('atit'),detalhes:val('adet'),quando:new Date(val('aquando')).toISOString(),foto:p}});mostrar();
+ }
+});
+addEventListener('hashchange',mostrar);
+if(!PAINEL&&!sessionStorage.getItem('tnp.visita')){sessionStorage.setItem('tnp.visita','1');db('rpc/acessar',{method:'POST',body:{}}).catch(()=>{})}
+mostrar();
