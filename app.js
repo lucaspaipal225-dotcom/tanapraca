@@ -63,7 +63,9 @@ async function carregarEu(){
 const dias=a=>Math.ceil((new Date(a.renovado_em).getTime()+(a.tipo==='procuro'?15:30)*864e5-Date.now())/864e5);
 const quando=d=>new Date(d).toLocaleString('pt-BR',{day:'2-digit',month:'2-digit',hour:'2-digit',minute:'2-digit'});
 const capa=a=>a.fotos.length?`<img src="${esc(foto(a.fotos[0]))}" alt="" loading="lazy">`:(CATS[a.categoria]||['','📦'])[1];
-const precoHtml=a=>emOferta(a)&&a.preco_antes?`<s>${esc(a.preco_antes)}</s> ${esc(a.preco)}`:esc(a.preco);
+const precoAtual=a=>emOferta(a)&&a.preco_oferta?a.preco_oferta:a.preco;
+/* na oferta: preço normal riscado em cima, preço de hoje embaixo */
+const precoHtml=a=>precoAtual(a)!==a.preco?`<s>${esc(a.preco)}</s><br>${esc(precoAtual(a))}`:esc(a.preco);
 const cartao=a=>`<a class="card" href="#/anuncio/${a.id}"><div class="foto">${capa(a)}</div><div class="tx">${a.tipo==='procuro'?'<span class="tag">Procuro</span>':''}${falta(a)?`<span class="tag red">${rotuloFalta(a)}</span>`:''}${emOferta(a)?'<span class="tag">🔥 Hoje</span>':''}<b>${esc(a.titulo)}</b><div class="preco">${precoHtml(a)}</div><div class="meta">📍 ${esc(a.local)}</div></div></a>`;
 const grade=l=>l.length?'<div class="grid">'+l.map(cartao).join('')+'</div>':'<div class="vazio">Nenhum anúncio aqui ainda.</div>';
 const avisoBox=(a,adm)=>`<div class="box"><span class="tag">${esc(a.tipo)}</span>${a.cancelado?'<span class="tag red">Cancelado</span>':''}${a.foto?`<img class="fa" src="${esc(foto(a.foto))}" alt="" loading="lazy">`:''}<h3>${esc(a.titulo)}</h3><p><b>${quando(a.quando)}</b><br>${esc(a.detalhes)}</p>${adm?`<button class="btn line" data-a="cancelar" data-id="${a.id}" data-v="${!a.cancelado}">${a.cancelado?'Reativar':'Cancelar aviso'}</button>`:`<a class="btn line" target="_blank" rel="noopener" href="https://wa.me/?text=${encodeURIComponent((a.cancelado?'CANCELADO: ':'')+a.titulo+'\n'+quando(a.quando)+'\n'+a.detalhes+'\nAviso do Tá na Praça')}">Mandar no WhatsApp</a>`}</div>`;
@@ -129,7 +131,7 @@ const telas={
   <div class="box" style="margin-top:12px"><p style="white-space:pre-line">${esc(a.descricao)}</p></div>
   ${compra?`<div class="box"><h3>Comprar</h3>${sel('tam','Tamanho',a.tamanhos)}${sel('cor','Cor',a.cores)}${campo('qtd','Quantidade','type="number" min="1" inputmode="numeric"','1')}<button class="btn" data-a="comprar" data-v="ja">Fazer pedido</button><button class="btn line" data-a="comprar">Adicionar ao carrinho</button></div>`:''}
   ${falta(a)?'':`<a class="btn wa" data-a="zap" target="_blank" rel="noopener" href="https://wa.me/${zap(v.whatsapp)}?text=${encodeURIComponent(msg)}">${compra?'Tirar dúvida no WhatsApp':'Chamar no WhatsApp'}</a>`}
-  <div class="row"><button class="btn line" data-a="favoritar" data-id="${a.id}">${fav?'❤️ Favorito':'🤍 Favoritar'}</button><a class="btn line" target="_blank" rel="noopener" href="https://wa.me/?text=${encodeURIComponent(a.titulo+' - '+a.preco+'\n'+location.href)}">Compartilhar</a></div>
+  <div class="row"><button class="btn line" data-a="favoritar" data-id="${a.id}">${fav?'❤️ Favorito':'🤍 Favoritar'}</button><a class="btn line" target="_blank" rel="noopener" href="https://wa.me/?text=${encodeURIComponent(a.titulo+' - '+precoAtual(a)+'\n'+location.href)}">Compartilhar</a></div>
   <div class="box" style="margin-top:12px"><b>${esc(v.nome)}</b>${reputacao(rep)}<a class="btn line" href="#/loja/${vid}">Ver a loja</a>${meu?'':botaoSeguir(vid)}</div>
   ${entrega}
   <h2>Perguntas ao vendedor</h2>${perg.map(p=>`<div class="box"><b>${esc(p.pergunta)}</b><div class="meta">${p.resposta?'Resposta: '+esc(p.resposta):'Aguardando resposta'}</div>${meu?campo('r-'+p.id,'Sua resposta','maxlength="200"',p.resposta)+`<button class="btn line" data-a="responder" data-id="${p.id}">Responder</button><button class="btn red" data-a="tirarpergunta" data-id="${p.id}">Apagar pergunta</button>`:''}</div>`).join('')||'<p class="meta">Nenhuma pergunta ainda.</p>'}
@@ -139,7 +141,7 @@ const telas={
   const [v,an]=await Promise.all([db('vendedores?select=*&id=eq.'+encodeURIComponent(id)),listarAnuncios('&vendedor_id=eq.'+encodeURIComponent(id))]);
   if(!v[0])return barra('Loja')+'<div class="vazio">Loja não encontrada.</div>';
   const rep=await rpc('reputacao',{p_vendedor:v[0].id});
-  const catalogo='Catálogo de '+v[0].nome+':\n'+an.filter(a=>!falta(a)).slice(0,30).map(a=>'• '+a.titulo+' - '+a.preco).join('\n')+'\n'+location.href;
+  const catalogo='Catálogo de '+v[0].nome+':\n'+an.filter(a=>!falta(a)).slice(0,30).map(a=>'• '+a.titulo+' - '+precoAtual(a)).join('\n')+'\n'+location.href;
   return barra(esc(v[0].nome))+`<div class="pad"><p class="meta">📍 ${esc(v[0].cidade)}</p><div class="box">${reputacao(rep)}${sessao?.id===v[0].id?'':botaoSeguir(v[0].id)+avaliarBox(v[0].id)}</div>${grade(an)}<a class="btn line" target="_blank" rel="noopener" href="https://wa.me/?text=${encodeURIComponent(catalogo)}">Mandar o catálogo no WhatsApp</a><a class="btn line" target="_blank" rel="noopener" href="https://wa.me/?text=${encodeURIComponent('Veja a loja '+v[0].nome+' no Tá na Praça: '+location.href)}">Compartilhar a loja</a></div>`;
  },
  async favoritos(){
@@ -229,7 +231,7 @@ const acoes={
   if(c.length&&c[0].vendedor!==a.vendedor_id){if(!confirm('O carrinho é de uma loja por vez. Esvaziar o carrinho atual?'))return;c.length=0}
   const tam=val('tam'),cor=val('cor');
   if((a.tamanhos.length&&!tam)||(a.cores.length&&!cor))return toast('Essa opção está em falta.');
-  c.push({anuncio:a.id,vendedor:a.vendedor_id,loja:a.vendedores?.nome||'Loja',titulo:a.titulo,preco:a.preco,q:Math.max(1,parseInt(val('qtd'),10)||1),tam,cor});poe('cart',c);
+  c.push({anuncio:a.id,vendedor:a.vendedor_id,loja:a.vendedores?.nome||'Loja',titulo:a.titulo,preco:precoAtual(a),q:Math.max(1,parseInt(val('qtd'),10)||1),tam,cor});poe('cart',c);
   if(el.dataset.v==='ja')location.hash='#/carrinho';else toast('Adicionado ao carrinho.');
  },
  tiraritem(el){const c=pega('cart',[]);c.splice(+el.dataset.id,1);poe('cart',c);mostrar()},

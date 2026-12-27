@@ -6,10 +6,10 @@ function formAnuncio(a){
   const so=l=>l.map(x=>[x,x]);
   return `<div class="pad"><label for="tipo">Tipo</label><select class="in" id="tipo">${op([['ofereco','Ofereço'],['procuro','Procuro']],a.tipo)}</select>
   <label for="categoria">Categoria</label><select class="in" id="categoria">${op(Object.entries(CATS).map(([k,v])=>[k,v[0]]),a.categoria)}</select>
-  ${campo('titulo','Título','maxlength="70"',a.titulo)}${campo('preco','Preço (opcional)','maxlength="24" placeholder="Ex.: R$ 25,00"',a.preco)}
+  ${campo('titulo','Título','maxlength="70"',a.titulo)}${campo('preco','Preço normal (opcional)','maxlength="24" placeholder="Ex.: R$ 25,00"',a.preco)}
   <label for="descricao">Descrição</label><textarea class="in" id="descricao" maxlength="400">${esc(a.descricao)}</textarea>${campo('local','Cidade ou região','maxlength="40"',a.local)}
   <label for="arqs">Fotos (até 3)${a.fotos.length?' — escolher novas troca as atuais':''}</label><input class="in" id="arqs" type="file" accept="image/*" multiple>
-  <label class="check"><input type="checkbox" id="oferta"${emOferta(a)?' checked':''}><span>🔥 Pôr na oferta do dia (vale só hoje)</span></label>${campo('antes','Preço antes da oferta (opcional)','maxlength="24"',a.preco_antes||'')}
+  <label class="check"><input type="checkbox" id="oferta"${emOferta(a)?' checked':''}><span>🔥 Pôr na oferta do dia (vale só hoje)</span></label>${campo('poferta','Preço da oferta de hoje','maxlength="24" placeholder="Ex.: R$ 70,00"',emOferta(a)?a.preco_oferta:'')}
   ${campo('tamanhos','Tamanhos, separados por vírgula (opcional)','placeholder="P, M, G"',(a.tamanhos||[]).join(', '))}${campo('cores','Cores (opcional)','placeholder="Azul, Preta"',(a.cores||[]).join(', '))}
   ${campo('estoque','Quantidade em estoque (opcional)','type="number" min="0" inputmode="numeric"',a.estoque??'')}
   <label for="prazo">Prazo de entrega</label><select class="in" id="prazo">${op(so(['A combinar','No mesmo dia','Até 3 dias','Até 7 dias']),a.prazo)}</select>
@@ -17,7 +17,7 @@ function formAnuncio(a){
   ${campo('obs','Observação da entrega (opcional)','maxlength="60"',a.entrega_obs||'')}
   <button class="btn" data-a="publicar">${a.id?'Salvar':'Publicar'}</button></div>`;
 }
-const novoAnuncio=local=>({tipo:'ofereco',categoria:'produtos',titulo:'',preco:'',descricao:'',local,fotos:[],prazo:'A combinar',entrega_onde:'Na cidade'});
+const novoAnuncio=local=>({tipo:'ofereco',categoria:'produtos',titulo:'',preco:'',preco_oferta:'',descricao:'',local,fotos:[],prazo:'A combinar',entrega_onde:'Na cidade'});
 Object.assign(telas,{
  async conta(){
   if(!sessao)return barra('Minha conta')+`<div class="pad"><div class="box"><h3>Entrar</h3>${campo('mail','E-mail','type="email" autocomplete="email"')}${campo('senha','Senha (6 ou mais)','type="password" autocomplete="current-password"')}<button class="btn" data-a="entrar">Entrar</button><button class="btn line" data-a="criar">Criar conta</button><label class="check"><input type="checkbox" id="aceito"><span>Para criar conta: li e aceito os <a href="#/termos">Termos e a Privacidade</a>.</span></label></div><p class="meta">Só precisa de conta quem vai anunciar.</p></div>`;
@@ -70,7 +70,8 @@ Object.assign(acoes,{
  async publicar(){
   const a=telas.editando,estoque=val('estoque'),oferta=$('#oferta').checked;
   const d={tipo:val('tipo'),categoria:val('categoria'),titulo:val('titulo'),preco:val('preco')||'A combinar',descricao:val('descricao'),local:val('local')||'Nova Mamoré',
-    oferta_dia:oferta?hoje():null,preco_antes:val('antes'),tamanhos:lista(val('tamanhos')),cores:lista(val('cores')),estoque:estoque===''?null:Math.max(0,parseInt(estoque,10)||0),prazo:val('prazo'),entrega_onde:val('onde'),entrega_obs:val('obs')};
+    oferta_dia:oferta?hoje():null,preco_oferta:oferta?val('poferta'):'',tamanhos:lista(val('tamanhos')),cores:lista(val('cores')),estoque:estoque===''?null:Math.max(0,parseInt(estoque,10)||0),prazo:val('prazo'),entrega_onde:val('onde'),entrega_obs:val('obs')};
+  if(oferta&&(!d.preco_oferta||val('preco')===''))return toast('Para a oferta, escreva o preço normal e o preço da oferta.');
   if(d.titulo.length<4)return toast('O título precisa de 4 letras ou mais.');
   if(d.descricao.length<5)return toast('Escreva uma descrição.');
   const arqs=[...$('#arqs').files];
