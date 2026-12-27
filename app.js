@@ -20,6 +20,11 @@ const hoje=()=>new Date().toLocaleDateString('sv-SE',{timeZone:'America/Porto_Ve
 const emOferta=a=>a.oferta_dia===hoje();
 const falta=a=>a.vendido||a.em_falta||a.estoque===0;
 const rotuloFalta=a=>a.vendido?'Vendido':'Em falta';
+function contar(anuncio,tipo){
+  let c=pega('contou',{});if(c.dia!==hoje())c={dia:hoje(),l:[]};
+  const k=tipo+anuncio;if(c.l.includes(k))return;c.l.push(k);poe('contou',c);
+  rpc('contar',{p_anuncio:anuncio,p_tipo:tipo}).catch(()=>{});
+}
 const avisar=body=>chamar('/functions/v1/avisar',{method:'POST',body});
 const rpc=(f,body={})=>db('rpc/'+f,{method:'POST',body});
 
@@ -110,7 +115,7 @@ const telas={
   if(!a||(dias(a)<=0&&a.vendedor_id!==sessao?.id))return barra('Anúncio')+'<div class="vazio">Este anúncio não está mais no ar.</div>';
   telas.atual=a;
   const meu=sessao&&a.vendedor_id===sessao.id,vid=a.vendedor_id;
-  if(!meu)rpc('contar',{p_anuncio:a.id,p_tipo:'visita'}).catch(()=>{});
+  if(!meu)contar(a.id,'visita');
   const [rep,perg]=await Promise.all([rpc('reputacao',{p_vendedor:vid}),db('perguntas?select=*&order=criado_em.asc&anuncio_id=eq.'+a.id)]);
   const v=a.vendedores||{nome:'Vendedor',whatsapp:''};
   const msg=(a.tipo==='procuro'?'Oi! Vi seu pedido no Tá na Praça e tenho isso: ':'Oi! Vi seu anúncio no Tá na Praça: ')+a.titulo;
@@ -216,7 +221,7 @@ const acoes={
   await rpc('inscrever',{p_endpoint:j.endpoint,p_p256dh:j.keys.p256dh,p_auth:j.keys.auth});
   poe('avisos',true);el.textContent='🔕 Desativar avisos';toast('Avisos ativados!');
  },
- zap(){marca('tocou',telas.atual.vendedor_id);rpc('contar',{p_anuncio:telas.atual.id,p_tipo:'whatsapp'}).catch(()=>{})},
+ zap(){marca('tocou',telas.atual.vendedor_id);contar(telas.atual.id,'whatsapp')},
  favoritar(el){el.textContent=alterna('favs',el.dataset.id)?'❤️ Favorito':'🤍 Favoritar'},
  async seguir(el){const v=el.dataset.id,sim=!pega('segue',[]).includes(v);await rpc('seguir',{p_vendedor:v,p_aparelho:fixo('ap'),p_sim:sim});alterna('segue',v);el.textContent=sim?'Seguindo ✓':'+ Seguir loja'},
  comprar(el){
