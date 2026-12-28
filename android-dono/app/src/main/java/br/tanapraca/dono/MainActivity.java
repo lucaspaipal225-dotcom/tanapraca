@@ -1,7 +1,13 @@
 package br.tanapraca.dono;
 
 import android.app.Activity;
+import android.content.ContentValues;
 import android.content.Intent;
+import android.os.Build;
+import android.provider.MediaStore;
+import android.util.Base64;
+import android.webkit.JavascriptInterface;
+import java.io.OutputStream;
 import android.net.Uri;
 import android.webkit.ValueCallback;
 import android.os.Bundle;
@@ -25,6 +31,7 @@ public class MainActivity extends Activity {
         WebSettings s = web.getSettings();
         s.setJavaScriptEnabled(true);
         s.setDomStorageEnabled(true);
+        web.addJavascriptInterface(new Arquivos(), "Praca"); // baixar e compartilhar banner
         web.setWebChromeClient(new WebChromeClient() { // permite as perguntas de confirmação e a escolha de fotos
             @Override
             public boolean onShowFileChooser(WebView v, ValueCallback<Uri[]> retorno, FileChooserParams params) {
@@ -46,6 +53,31 @@ public class MainActivity extends Activity {
         });
         setContentView(web);
         web.loadUrl(PAINEL);
+    }
+
+    /** Salva na pasta Downloads e, se pedido, abre a tela de compartilhar. Devolve "" ou o motivo do erro. */
+    private class Arquivos {
+        @JavascriptInterface
+        public String salvar(String base64, String nome, String tipo, boolean compartilhar) {
+            if (Build.VERSION.SDK_INT < 29) return "Neste celular, abra o painel pelo Chrome para baixar.";
+            if (!"image/jpeg".equals(tipo) && !"application/pdf".equals(tipo)) return "Tipo de arquivo não aceito.";
+            try {
+                ContentValues v = new ContentValues();
+                v.put(MediaStore.Downloads.DISPLAY_NAME, nome.replaceAll("[^A-Za-z0-9._-]", "-"));
+                v.put(MediaStore.Downloads.MIME_TYPE, tipo);
+                Uri u = getContentResolver().insert(MediaStore.Downloads.EXTERNAL_CONTENT_URI, v);
+                try (OutputStream s = getContentResolver().openOutputStream(u)) {
+                    s.write(Base64.decode(base64, Base64.DEFAULT));
+                }
+                if (compartilhar) {
+                    Intent i = new Intent(Intent.ACTION_SEND).setType(tipo).putExtra(Intent.EXTRA_STREAM, u)
+                            .addFlags(Intent.FLAG_GRANT_READ_URI_PERMISSION);
+                    i.setClipData(android.content.ClipData.newRawUri("", u));
+                    startActivity(Intent.createChooser(i, "Compartilhar").addFlags(Intent.FLAG_GRANT_READ_URI_PERMISSION));
+                }
+                return "";
+            } catch (Exception e) { return "Não deu para salvar o arquivo."; }
+        }
     }
 
     @Override
