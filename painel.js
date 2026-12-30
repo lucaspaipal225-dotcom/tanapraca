@@ -48,10 +48,10 @@ telas.equipe=async function(){
   if(!sessao)return `<div class="bar"><h1>Painel da equipe</h1></div><div class="pad"><div class="box"><h3>Entrar</h3>${campo('mail','E-mail','type="email" autocomplete="email"')}${campo('senha','Senha','type="password" autocomplete="current-password"')}<button class="btn" data-a="entrar">Entrar</button></div></div>`;
   if(!equipe)return `<div class="bar"><h1>Painel da equipe</h1></div><div class="vazio">Esta conta não tem acesso ao painel.<button class="btn" data-a="sair">Sair</button><a class="btn line" href="./">Ir para a Praça</a></div>`;
   const dono=papel==='dono',titulo=dono?'Painel do dono':'Atendente';
-  if(porVendedor){telas.editando=novoAnuncio(porVendedor.cidade);return `<div class="bar"><h1>${titulo}</h1></div><div class="pad"><button class="btn line" data-a="voltarpainel">‹ Voltar</button><p><b>Anunciando por ${esc(porVendedor.nome)}</b>. Só publique com o preço que o vendedor mandou.</p></div>${formAnuncio(telas.editando)}`}
+  if(porVendedor){telas.editando=telas.anEd||novoAnuncio(porVendedor.cidade);return `<div class="bar"><h1>${titulo}</h1></div><div class="pad"><button class="btn line" data-a="voltarpainel">‹ Voltar</button><p><b>${telas.anEd?'Editando anúncio de':'Anunciando por'} ${esc(porVendedor.nome)}</b>. Só publique com o preço que o vendedor mandou.</p></div>${formAnuncio(telas.editando)}`}
   const [av,den,vend,an,ac,recentes,grupos,msgs,avals]=await Promise.all([listarAvisos(),db('denuncias?select=*,anuncios(id,titulo),vendedores(nome,whatsapp,situacao)&order=criado_em.desc&limit=50'),db('vendedores?select=*&order=criado_em.desc'),db('anuncios?select=*,contadores(visitas,cliques_whatsapp)&order=criado_em.desc&limit=500'),db('pessoas?select=ultimo&limit=100000'),db('divulgacoes?select=*,anuncios(id,titulo,preco,preco_oferta,oferta_dia,descricao,categoria,fotos),vendedores(nome,whatsapp)&order=criado_em.desc&limit=300'),db('grupos?select=*&order=nome.asc'),db('mensagens?select=*&order=criado_em.desc&limit=300'),db('avaliacoes?select=id,gostou,motivo,texto,criado_em,vendedores(nome,whatsapp)&order=criado_em.desc&limit=100')]);
   const divs=[...recentes].reverse();
-  telas.vendedores=vend;
+  telas.vendedores=vend;telas.todos=an;
   const fila=divs.filter(d=>d.situacao==='pendente'&&(d.plano==='gratis'||d.pago));
   const conversas=new Map();for(const m of [...msgs].reverse())conversas.set(m.conversa,[...(conversas.get(m.conversa)||[]),m]);
   const semResposta=[...conversas.values()].filter(l=>!l[l.length-1].da_equipe).length;
@@ -78,7 +78,7 @@ telas.equipe=async function(){
   if(aba==='grup')h=`<div class="box"><h3>Adicionar grupo</h3>${campo('gnome','Nome do grupo','maxlength="60"')}<label for="gcat">Categoria</label><select class="in" id="gcat"><option value="todas">Todas</option>${Object.entries(CATS).map(([k,v])=>`<option value="${k}">${v[0]}</option>`).join('')}</select>${campo('glink','Link do grupo (opcional)','type="url" placeholder="https://chat.whatsapp.com/..."')}${campo('gmax','Máximo de posts por dia','type="number" min="1" max="20"','2')}${dono?'':'<label class="check"><input type="checkbox" id="gregiao"><span>Confirmo que é um grupo da nossa região.</span></label>'}<button class="btn" data-a="grupo">Adicionar</button></div>`+grupos.map(g=>`<div class="box"><b>${esc(g.nome)}</b><div class="meta">${g.categoria==='todas'?'Todas as categorias':esc(CATS[g.categoria][0])} · até ${g.max_por_dia} post(s) por dia</div>${g.link?`<a class="btn line" target="_blank" rel="noopener" href="${esc(g.link)}">Abrir grupo</a>`:''}<button class="btn red" data-a="tirargrupo" data-id="${g.id}">Remover</button></div>`).join('');
   if(aba==='vend')h=vend.map(v=>`<div class="box"><b>${esc(v.nome)}</b> ${v.situacao!=='ativo'?`<span class="tag red">${esc(v.situacao)}</span>`:''}<div class="meta">${esc(v.cidade)} · ${esc(v.whatsapp)}</div>${chamarZap(v.whatsapp,'Chamar no WhatsApp')}${v.situacao==='ativo'?`<button class="btn line" data-a="pelovendedor" data-id="${v.id}">Anunciar pelo vendedor</button>`+situacao(v.id,'suspenso','Suspender','red'):situacao(v.id,'ativo','Liberar')}</div>`).join('')||vazio;
   if(aba==='ava')h=avals.map(v=>`<div class="box"><span class="tag${v.gostou?'':' red'}">${v.gostou?'👍 Gostou':'👎 Não gostou'}</span>${v.motivo?`<span class="tag">${esc(v.motivo)}</span>`:''}<h3>${esc(v.vendedores?.nome)}</h3>${v.texto?`<p>${esc(v.texto)}</p>`:''}<div class="meta">${quando(v.criado_em)}</div>${v.gostou?'':chamarZap(v.vendedores?.whatsapp,'Falar com o vendedor')}</div>`).join('')||vazio;
-  if(aba==='anun')h=an.map(a=>`<div class="box"><b>${esc(a.titulo)}</b><div class="meta">${esc(a.preco)} · ${Number(um(a).visitas)||0} visita(s) · ${dias(a)>0?'no ar':'vencido'}</div><div class="row"><a class="btn line" href="./#/anuncio/${a.id}">Ver</a><button class="btn red" data-a="remover" data-id="${a.id}">Remover</button></div></div>`).join('')||vazio;
+  if(aba==='anun')h=an.map(a=>`<div class="box"><b>${esc(a.titulo)}</b><div class="meta">${esc(a.preco)} · ${Number(um(a).visitas)||0} visita(s) · ${dias(a)>0?'no ar':'vencido'}</div><button class="btn" data-a="editaranuncio" data-id="${a.id}">✏️ Editar</button><div class="row"><a class="btn line" href="./#/anuncio/${a.id}">Ver</a><button class="btn red" data-a="remover" data-id="${a.id}">Remover</button></div></div>`).join('')||vazio;
   telas.avisos=av;
   const ed=aba==='avis'&&av.find(a=>a.id===telas.avisoEd)||null;
   if(aba==='avis'){
@@ -100,8 +100,9 @@ Object.assign(acoes,{
  aba(el){aba=el.dataset.id;telas.avisoEd=null;mostrar()},
  editaraviso(el){telas.avisoEd=el.dataset.id;mostrar()},
  largaraviso(){telas.avisoEd=null;mostrar()},
- voltarpainel(){porVendedor=null;mostrar()},
- pelovendedor(el){porVendedor=telas.vendedores.find(v=>v.id===el.dataset.id);mostrar()},
+ voltarpainel(){porVendedor=null;telas.anEd=null;mostrar()},
+ editaranuncio(el){const a=telas.todos.find(x=>x.id===el.dataset.id);telas.anEd=a;porVendedor=telas.vendedores.find(v=>v.id===a.vendedor_id)||{id:a.vendedor_id,nome:'vendedor',cidade:a.local};mostrar()},
+ pelovendedor(el){telas.anEd=null;porVendedor=telas.vendedores.find(v=>v.id===el.dataset.id);mostrar()},
  async situacao(el){if(!confirm(el.dataset.v==='ativo'?'Liberar este vendedor?':el.dataset.v==='oculto'?'Esconder os anúncios deste vendedor enquanto analisa?':'Suspender este vendedor? Os anúncios dele saem do ar.'))return;await rpc('mudar_situacao',{p_vendedor:el.dataset.id,p_situacao:el.dataset.v});mostrar()},
  async julgar(el){
   const d=telas.den.find(x=>x.id===el.dataset.id),falsa=el.dataset.v==='falsa';

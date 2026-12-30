@@ -28,6 +28,10 @@ public class MainActivity extends Activity {
         super.onCreate(estado);
         web = new WebView(this);
         web.setFitsSystemWindows(true);
+        // faixa do relógio e da bateria em azul, para os ícones brancos aparecerem
+        getWindow().getDecorView().setBackgroundColor(0xFF0057E0);
+        getWindow().setStatusBarColor(0xFF0057E0);
+        web.setBackgroundColor(0xFFFFFFFF);
         WebSettings s = web.getSettings();
         s.setJavaScriptEnabled(true);
         s.setDomStorageEnabled(true);
@@ -38,7 +42,11 @@ public class MainActivity extends Activity {
             public boolean onShowFileChooser(WebView v, ValueCallback<Uri[]> retorno, FileChooserParams params) {
                 if (escolha != null) escolha.onReceiveValue(null);
                 escolha = retorno;
-                try { startActivityForResult(params.createIntent(), 1); }
+                try {
+                    Intent i = params.createIntent();
+                    if (params.getMode() == FileChooserParams.MODE_OPEN_MULTIPLE) i.putExtra(Intent.EXTRA_ALLOW_MULTIPLE, true);
+                    startActivityForResult(i, 1);
+                }
                 catch (Exception e) { escolha = null; return false; }
                 return true;
             }
@@ -95,7 +103,13 @@ public class MainActivity extends Activity {
     @Override
     protected void onActivityResult(int pedido, int resultado, Intent dados) {
         if (pedido == 1 && escolha != null) {
-            escolha.onReceiveValue(WebChromeClient.FileChooserParams.parseResult(resultado, dados));
+            Uri[] fotos = WebChromeClient.FileChooserParams.parseResult(resultado, dados);
+            // algumas galerias devolvem as fotos só na lista (ClipData)
+            if (resultado == RESULT_OK && dados != null && dados.getClipData() != null) {
+                fotos = new Uri[dados.getClipData().getItemCount()];
+                for (int n = 0; n < fotos.length; n++) fotos[n] = dados.getClipData().getItemAt(n).getUri();
+            }
+            escolha.onReceiveValue(fotos);
             escolha = null;
         }
     }

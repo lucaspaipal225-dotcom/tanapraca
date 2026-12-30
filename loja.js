@@ -8,7 +8,7 @@ function formAnuncio(a){
   <label for="categoria">Categoria</label><select class="in" id="categoria">${op(Object.entries(CATS).map(([k,v])=>[k,v[0]]),a.categoria)}</select>
   ${campo('titulo','Título','maxlength="70"',a.titulo)}${campo('preco','Preço normal (opcional)','maxlength="24" placeholder="Ex.: R$ 25,00"',a.preco)}
   <label for="descricao">Descrição</label><textarea class="in" id="descricao" maxlength="400">${esc(a.descricao)}</textarea>${campo('local','Cidade ou região','maxlength="40"',a.local)}
-  <label for="arqs">Fotos (até 3)${a.fotos.length?' — escolher novas troca as atuais':''}</label><input class="in" id="arqs" type="file" accept="image/*" multiple>
+  <label for="arqs">Fotos (até 3)${a.fotos.length?' — escolher novas troca as atuais':''}</label><input class="in" id="arqs" type="file" accept="image/*" multiple><div id="previa" class="previa"></div>
   <label class="check"><input type="checkbox" id="oferta"${emOferta(a)?' checked':''}><span>🔥 Pôr na oferta do dia (vale só hoje)</span></label>${campo('poferta','Preço da oferta de hoje','maxlength="24" placeholder="Ex.: R$ 70,00"',emOferta(a)?a.preco_oferta:'')}
   ${campo('tamanhos','Tamanhos, separados por vírgula (opcional)','placeholder="P, M, G"',(a.tamanhos||[]).join(', '))}${campo('cores','Cores (opcional)','placeholder="Azul, Preta"',(a.cores||[]).join(', '))}
   ${campo('estoque','Quantidade em estoque (opcional)','type="number" min="0" inputmode="numeric"',a.estoque??'')}
@@ -89,7 +89,7 @@ Object.assign(acoes,{
     if(novas.length)d.fotos=novas;
     if(a.id){await mudar(a.id,d);if(novas.length)await apagarFotos(a.fotos)}else await db('anuncios',{method:'POST',body:porVendedor?{...d,vendedor_id:porVendedor.id}:d});
   }catch(e){await apagarFotos(novas);throw e}
-  if(PAINEL){toast(a.id?'Anúncio salvo.':'Anúncio publicado.');porVendedor=null;return mostrar()}
+  if(PAINEL){toast(a.id?'Anúncio salvo.':'Anúncio publicado.');porVendedor=null;telas.anEd=null;return mostrar()}
   if(a.id){toast('Anúncio salvo.');location.hash='#/conta';return}
   toast('Anúncio publicado! Que tal pedir a divulgação grátis?');location.hash='#/divulgar';
  },

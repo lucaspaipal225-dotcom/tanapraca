@@ -303,3 +303,6 @@ document.addEventListener('click',async ev=>{
 });
 document.addEventListener('change',ev=>{if(ev.target.id==='dmeu')$('#dmeus').hidden=!ev.target.checked});
 document.addEventListener('input',ev=>{if(ev.target.id==='q'){filtro.q=ev.target.value;filtrar()}});
+
+/* mostra as fotos escolhidas, para conferir antes de publicar */
+document.addEventListener('change',ev=>{if(ev.target.id!=='arqs')return;const f=[...ev.target.files];$('#previa').innerHTML=f.map(x=>`<img src="${URL.createObjectURL(x)}" alt="">`).join('')+`<p class="meta">${f.length} foto(s) escolhida(s).</p>`});

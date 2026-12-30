@@ -90,3 +90,4 @@ s{color:var(--muted);font-weight:600;font-size:13px}
 .fazer h3{margin:0 0 6px}
 .tarefa{display:flex;justify-content:space-between;width:100%;background:none;border:0;border-top:1px solid #E5EBF5;padding:12px 0;text-align:left;font-size:14.5px;color:inherit}
 .tarefa b{color:var(--blue)}
+.previa{display:flex;gap:8px;flex-wrap:wrap;align-items:center}.previa img{width:64px;height:64px;object-fit:cover;border-radius:10px}
