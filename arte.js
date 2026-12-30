@@ -95,13 +95,13 @@ const noApp=()=>!!window.Praca,appAntigo=()=>PAINEL&&!noApp()&&/; wv\)/.test(nav
 function fecharArte(){$('#arte')?.remove();if(pronto?.url)URL.revokeObjectURL(pronto.url);pronto=null}
 /* com foto: manda a foto com o texto na legenda; sem foto: só o texto com o link */
 const linkZap=t=>'https://wa.me/?text='+encodeURIComponent(t);
-const botaoEnviar=(a,texto,classe,rotulo)=>a.fotos?.length
-  ?`<button class="${classe}" data-a="enviarfoto" data-foto="${esc(a.fotos[0])}" data-texto="${esc(texto)}">${rotulo}</button>`
+const botaoEnviar=(a,texto,classe,rotulo,div)=>a.fotos?.length
+  ?`<button class="${classe}" data-a="enviarfoto" data-foto="${esc(a.fotos[0])}" data-texto="${esc(texto)}"${div?` data-div="${div}"`:''}>${rotulo}</button>`
   :`<a class="${classe}" target="_blank" rel="noopener" href="${esc(linkZap(texto))}">${rotulo}</a>`;
-function mostrarArte(blob,nome,texto){
+function mostrarArte(blob,nome,texto,div){
   fecharArte();
   const arq=new File([blob],nome,{type:blob.type}),url=URL.createObjectURL(blob);
-  pronto={blob,arq,url,nome,texto};
+  pronto={blob,arq,url,nome,texto,div};
   const pode=noApp()||!!navigator.canShare?.({files:[arq]}),img=blob.type.startsWith('image/');
   const botoes=appAntigo()?'<p>Para baixar, instale a versão nova do app do painel (ou abra o painel pelo Chrome).</p>':`${pode?'<button class="btn wa" data-a="artemandar">Compartilhar / mandar no WhatsApp</button>':''}<button class="btn" data-a="artebaixar">⬇️ Baixar no celular</button>`;
   /* app antigo ou navegador que não manda arquivo: sobra o envio só do texto */
@@ -122,14 +122,17 @@ Object.assign(acoes,{
   const l=document.createElement('a');l.href=pronto.url;l.download=pronto.nome;document.body.appendChild(l);l.click();l.remove();toast('Baixando…');
  },
  async artemandar(){
-  if(noApp())return peloApp(true);
-  try{await navigator.share(pronto.texto?{files:[pronto.arq],text:pronto.texto}:{files:[pronto.arq]})}catch(e){if(e.name!=='AbortError')toast('Não deu para compartilhar. Use Baixar.')}
+  const div=pronto.div;
+  if(noApp())await peloApp(true);
+  else try{await navigator.share(pronto.texto?{files:[pronto.arq],text:pronto.texto}:{files:[pronto.arq]})}catch(e){if(e.name!=='AbortError')toast('Não deu para compartilhar. Use Baixar.');return}
+  /* divulgação de um pedido: já pergunta em quais grupos foi postado */
+  if(div){fecharArte();perguntarGrupos(div)}
  },
  async enviarfoto(el){
   toast('Preparando a foto…');
   const r=await fetch(foto(el.dataset.foto));
   if(!r.ok)throw new Error('a foto não carregou');
-  mostrarArte(await r.blob(),'anuncio.jpg',el.dataset.texto);
+  mostrarArte(await r.blob(),'anuncio.jpg',el.dataset.texto,el.dataset.div);
  },
  async banner(el){
   toast('Montando o banner…');
