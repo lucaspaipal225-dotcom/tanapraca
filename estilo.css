@@ -68,3 +68,4 @@ s{color:var(--muted);font-weight:600;font-size:13px}
 #arte .box{max-width:420px;margin:0 auto}
 #arte img{width:100%;border-radius:10px;margin-bottom:8px}
 #toast{z-index:50}
+.pills.todas{flex-wrap:wrap;overflow:visible}
