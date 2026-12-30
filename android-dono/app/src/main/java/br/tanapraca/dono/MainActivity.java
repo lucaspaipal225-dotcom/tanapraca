@@ -59,6 +59,16 @@ public class MainActivity extends Activity {
     private class Arquivos {
         @JavascriptInterface
         public String salvar(String base64, String nome, String tipo, boolean compartilhar) {
+            return guardar(base64, nome, tipo, compartilhar, null);
+        }
+
+        /** Compartilha o arquivo com um texto de legenda. */
+        @JavascriptInterface
+        public String mandar(String base64, String nome, String tipo, String texto) {
+            return guardar(base64, nome, tipo, true, texto);
+        }
+
+        private String guardar(String base64, String nome, String tipo, boolean compartilhar, String texto) {
             if (Build.VERSION.SDK_INT < 29) return "Neste celular, abra o painel pelo Chrome para baixar.";
             if (!"image/jpeg".equals(tipo) && !"application/pdf".equals(tipo)) return "Tipo de arquivo não aceito.";
             try {
@@ -72,6 +82,7 @@ public class MainActivity extends Activity {
                 if (compartilhar) {
                     Intent i = new Intent(Intent.ACTION_SEND).setType(tipo).putExtra(Intent.EXTRA_STREAM, u)
                             .addFlags(Intent.FLAG_GRANT_READ_URI_PERMISSION);
+                    if (texto != null) i.putExtra(Intent.EXTRA_TEXT, texto);
                     i.setClipData(android.content.ClipData.newRawUri("", u));
                     startActivity(Intent.createChooser(i, "Compartilhar").addFlags(Intent.FLAG_GRANT_READ_URI_PERMISSION));
                 }

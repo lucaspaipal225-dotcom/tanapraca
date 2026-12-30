@@ -93,17 +93,25 @@ async function fazerCatalogo(anuncios,loja){
 let pronto=null;
 const noApp=()=>!!window.Praca,appAntigo=()=>PAINEL&&!noApp()&&/; wv\)/.test(navigator.userAgent);
 function fecharArte(){$('#arte')?.remove();if(pronto?.url)URL.revokeObjectURL(pronto.url);pronto=null}
-function mostrarArte(blob,nome){
+/* com foto: manda a foto com o texto na legenda; sem foto: só o texto com o link */
+const linkZap=t=>'https://wa.me/?text='+encodeURIComponent(t);
+const botaoEnviar=(a,texto,classe,rotulo)=>a.fotos?.length
+  ?`<button class="${classe}" data-a="enviarfoto" data-foto="${esc(a.fotos[0])}" data-texto="${esc(texto)}">${rotulo}</button>`
+  :`<a class="${classe}" target="_blank" rel="noopener" href="${esc(linkZap(texto))}">${rotulo}</a>`;
+function mostrarArte(blob,nome,texto){
   fecharArte();
   const arq=new File([blob],nome,{type:blob.type}),url=URL.createObjectURL(blob);
-  pronto={blob,arq,url,nome};
+  pronto={blob,arq,url,nome,texto};
   const pode=noApp()||!!navigator.canShare?.({files:[arq]}),img=blob.type.startsWith('image/');
   const botoes=appAntigo()?'<p>Para baixar, instale a versão nova do app do painel (ou abra o painel pelo Chrome).</p>':`${pode?'<button class="btn wa" data-a="artemandar">Compartilhar / mandar no WhatsApp</button>':''}<button class="btn" data-a="artebaixar">⬇️ Baixar no celular</button>`;
-  document.body.insertAdjacentHTML('beforeend',`<div id="arte" role="dialog" aria-label="Arquivo pronto"><div class="box">${img?`<img src="${url}" alt="Banner pronto">`:`<h3>📄 Catálogo pronto</h3><p>${esc(nome)}</p>`}${botoes}<button class="btn line" data-a="artefechar">Fechar</button></div></div>`);
+  /* app antigo ou navegador que não manda arquivo: sobra o envio só do texto */
+  const soTexto=texto&&(!pode||(noApp()&&!window.Praca.mandar))?`<a class="btn line" target="_blank" rel="noopener" href="${esc(linkZap(texto))}">Mandar só o texto com o link</a>`:'';
+  document.body.insertAdjacentHTML('beforeend',`<div id="arte" role="dialog" aria-label="Arquivo pronto"><div class="box">${img?`<img src="${url}" alt="Imagem pronta">`:`<h3>📄 Catálogo pronto</h3><p>${esc(nome)}</p>`}${botoes}${soTexto}<button class="btn line" data-a="artefechar">Fechar</button></div></div>`);
 }
 const base64=b=>new Promise(ok=>{const r=new FileReader();r.onload=()=>ok(r.result.split(',')[1]);r.readAsDataURL(b)});
 async function peloApp(compartilhar){
-  const erro=window.Praca.salvar(await base64(pronto.blob),pronto.nome,pronto.blob.type,compartilhar);
+  const dados=await base64(pronto.blob);
+  const erro=compartilhar&&pronto.texto&&window.Praca.mandar?window.Praca.mandar(dados,pronto.nome,pronto.blob.type,pronto.texto):window.Praca.salvar(dados,pronto.nome,pronto.blob.type,compartilhar);
   if(erro)toast(erro);else if(!compartilhar)toast('Salvo na pasta Downloads do celular.');
 }
 const nomeArq=t=>String(t||'').normalize('NFD').replace(/[\u0300-\u036f]/g,'').replace(/[^A-Za-z0-9]+/g,'-').replace(/^-|-$/g,'').slice(0,40)||'arquivo';
@@ -115,7 +123,13 @@ Object.assign(acoes,{
  },
  async artemandar(){
   if(noApp())return peloApp(true);
-  try{await navigator.share({files:[pronto.arq]})}catch(e){if(e.name!=='AbortError')toast('Não deu para compartilhar. Use Baixar.')}
+  try{await navigator.share(pronto.texto?{files:[pronto.arq],text:pronto.texto}:{files:[pronto.arq]})}catch(e){if(e.name!=='AbortError')toast('Não deu para compartilhar. Use Baixar.')}
+ },
+ async enviarfoto(el){
+  toast('Preparando a foto…');
+  const r=await fetch(foto(el.dataset.foto));
+  if(!r.ok)throw new Error('a foto não carregou');
+  mostrarArte(await r.blob(),'anuncio.jpg',el.dataset.texto);
  },
  async banner(el){
   toast('Montando o banner…');
