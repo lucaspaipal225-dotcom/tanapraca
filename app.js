@@ -8,8 +8,10 @@ const $=s=>document.querySelector(s);
 const esc=s=>String(s??'').replace(/[&<>"']/g,c=>({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c]));
 const digitos=s=>String(s||'').replace(/\D/g,'');
 const zap=f=>{const d=digitos(f);return d.length<=11?'55'+d:d};
-const ler=()=>{try{return JSON.parse(localStorage.getItem('tnp.sessao'))}catch(e){return null}};
 const PAINEL=document.body.dataset.painel==='1';
+/* o painel tem login próprio: entrar na loja não abre o painel */
+const CHAVE_SESSAO=PAINEL?'tnp.painel':'tnp.sessao';
+const ler=()=>{try{return JSON.parse(localStorage.getItem(CHAVE_SESSAO))}catch(e){return null}};
 let sessao=ler(), eu=null, equipe=false, papel='', aba='inicio', filtro={q:'',cat:'',tipo:'ofereco'}, aj={}, porVendedor=null;
 /* coisas do comprador ficam só no aparelho dele */
 const pega=(k,d)=>{try{const v=JSON.parse(localStorage.getItem('tnp.'+k));return v??d}catch(e){return d}};
@@ -28,7 +30,7 @@ function contar(anuncio,tipo){
 const avisar=body=>chamar('/functions/v1/avisar',{method:'POST',body});
 const rpc=(f,body={})=>db('rpc/'+f,{method:'POST',body});
 
-function guardar(s){sessao=s;try{s?localStorage.setItem('tnp.sessao',JSON.stringify(s)):localStorage.removeItem('tnp.sessao')}catch(e){}}
+function guardar(s){sessao=s;try{s?localStorage.setItem(CHAVE_SESSAO,JSON.stringify(s)):localStorage.removeItem(CHAVE_SESSAO)}catch(e){}}
 function toast(t){const d=$('#toast');d.textContent=t;d.style.display='block';clearTimeout(toast.t);toast.t=setTimeout(()=>d.style.display='none',4000)}
 
 async function chamar(caminho,op={}){

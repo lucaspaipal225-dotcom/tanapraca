@@ -34,7 +34,7 @@ Object.assign(telas,{
   const ped=peds.map(p=>pedidoBox(p,p.nome,`<a class="btn line" target="_blank" rel="noopener" href="https://wa.me/${zap(p.fone)}">Chamar o cliente</a>`+(p.situacao==='novo'?bt(p,'aceito','Aceitar')+bt(p,'recusado','Recusar','red'):p.situacao==='aceito'&&p.modo==='Entrega'?bt(p,'saiu','Saiu para entrega'):''))).join('');
   const reclama=avs.filter(a=>!a.gostou);
   return barra('Minha loja')+`<div class="pad">${eu.situacao!=='ativo'?`<div class="box"><span class="tag red">Conta ${esc(eu.situacao)}</span></div>`:'<a class="btn" href="#/anunciar">Anunciar</a><a class="btn line" href="#/divulgar">📣 Divulgação da semana</a>'}
-  <a class="btn line" href="#/loja/${sessao.id}">Ver minha loja</a><a class="btn line" href="#/ajuda">💬 Ajuda</a>${equipe?'<a class="btn line" href="painel.html">Painel da equipe</a>':''}
+  <a class="btn line" href="#/loja/${sessao.id}">Ver minha loja</a><a class="btn line" href="#/ajuda">💬 Ajuda</a>
   <div class="stats" style="margin-top:12px">${[[an.filter(a=>dias(a)>0).length,'anúncios no ar'],[soma('visitas'),'vezes que abriram seus produtos'],[soma('cliques_whatsapp'),'chamadas no WhatsApp'],[nums.seguidores,'seguidores'],[nums.acessos??'Novo',nums.acessos==null?'você está entre os primeiros':'pessoas na Praça']].map(x=>`<div class="box"><b>${x[0]}</b><span class="meta">${x[1]}</span></div>`).join('')}</div>
   ${aj.planos?`<div class="box"><h3>Planos para vendedores</h3><p>Grátis: R$ 0<br>Plano vendedor: R$ ${Number(aj.plano_vendedor)} por mês<br>Plano loja: R$ ${Number(aj.plano_loja)} por mês</p><div class="meta">Valor fixo, sem comissão por venda.</div></div>`:''}
   <h2>Pedidos da minha loja</h2>${ped||'<p class="meta">Nenhum pedido ainda.</p>'}
