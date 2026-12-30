@@ -7,11 +7,13 @@ const chamarZap=(f,t)=>`<a class="btn line" target="_blank" rel="noopener" href=
 const diaDe=d=>new Date(d).toLocaleDateString('sv-SE',{timeZone:'America/Porto_Velho'});
 const nomeDia=n=>{if(n<2)return n?'Amanhã':'Hoje';return new Date(Date.now()+n*864e5).toLocaleDateString('pt-BR',{timeZone:'America/Porto_Velho',weekday:'long',day:'2-digit',month:'2-digit'}).replace(/^./,c=>c.toUpperCase())};
 const gruposDe=(d,grupos)=>grupos.filter(g=>g.categoria==='todas'||g.categoria===d.anuncios?.categoria);
+/* grupos do próprio vendedor no pedido */
+const meusDe=d=>d.destino==='praca'?[]:(d.links?.length?d.links:[d.link]).filter(Boolean);
 /* cada pedido vai para o primeiro dia com vaga: respeita o máximo de posts de cada grupo e um post por vendedor por dia */
 function agendar(fila,postados,grupos){
   const dias=[];
   const dia=n=>dias[n]||(dias[n]={uso:{},vend:new Set(),itens:[]});
-  const alvos=d=>d.destino==='meu'?[[d.link,2]]:gruposDe(d,grupos).map(g=>[g.id,g.max_por_dia]);
+  const alvos=d=>[...meusDe(d).map(l=>[l,2]),...(d.destino==='meu'?[]:gruposDe(d,grupos).map(g=>[g.id,g.max_por_dia]))];
   const ocupar=(x,d)=>{for(const [k] of alvos(d))x.uso[k]=(x.uso[k]||0)+1;x.vend.add(d.vendedor_id)};
   for(const d of postados)ocupar(dia(0),d);
   for(const d of fila){
@@ -22,7 +24,7 @@ function agendar(fila,postados,grupos){
   return dias;
 }
 const notificar=async id=>{try{const r=await avisar({tipo:'aviso',id});toast('Aviso enviado para '+r.enviados+' celular(es).')}catch(e){toast('Salvo, mas a notificação não saiu.')}};
- const alvosDe=(d,grupos)=>d.destino==='meu'?[{id:'meu',nome:'Grupo do vendedor',link:d.link}]:gruposDe(d,grupos);
+ const alvosDe=(d,grupos)=>[...meusDe(d).map((link,i,l)=>({id:i?'meu'+(i+1):'meu',nome:'Grupo do vendedor'+(l.length>1?' '+(i+1):''),link})),...(d.destino==='meu'?[]:gruposDe(d,grupos))];
 /* com todos os grupos marcados, o pedido é concluído; a tela não pula de lugar */
 async function salvarGrupos(d,feitos){
   const todos=alvosDe(d,telas.grupos),fim=todos.every(x=>feitos.includes(x.id));
@@ -54,10 +56,14 @@ telas.equipe=async function(){
   const conversas=new Map();for(const m of [...msgs].reverse())conversas.set(m.conversa,[...(conversas.get(m.conversa)||[]),m]);
   const semResposta=[...conversas.values()].filter(l=>!l[l.length-1].da_equipe).length;
   const abertas=den.filter(d=>d.situacao==='nova'||d.situacao==='analisando').length;
-  const abas=[['inicio','Resumo'],['divu','Divulgar ('+fila.length+')'],['pags','Pedidos'],['chat','Chat ('+semResposta+')'],['den','Denúncias ('+abertas+')'],['ava','Avaliações'],['vend','Vendedores'],['anun','Anúncios'],['avis','Avisos'],['grup','Grupos'],...(dono?[['ajus','Ajustes'],['atend','Atendentes']]:[])];
+  const n=q=>q?' ('+q+')':'',abas=[['inicio','Resumo'],['divu','Divulgar'+n(fila.length)],['pags','Pedidos'],['chat','Chat'+n(semResposta)],['den','Denúncias'+n(abertas)],['ava','Avaliações'],['vend','Vendedores'],['anun','Anúncios'],['avis','Avisos'],['grup','Grupos'],...(dono?[['ajus','Ajustes'],['atend','Atendentes']]:[])];
   const situacao=(id,v,t,c='line')=>dono?`<button class="btn ${c}" data-a="situacao" data-id="${id}" data-v="${v}">${t}</button>`:'';
   let h='';
-  if(aba==='inicio')h='<div class="stats">'+[[vend.length,'vendedores'],[an.filter(a=>dias(a)>0).length,'anúncios no ar'],[ac.length,'pessoas que entraram'],[ac.filter(x=>x.ultimo===hoje()).length,'pessoas hoje'],[soma(an,a=>um(a).cliques_whatsapp),'toques no WhatsApp']].map(x=>`<div class="box"><b>${x[0]}</b><span class="meta">${x[1]}</span></div>`).join('')+'</div>'+(()=>{const t=an.filter(a=>um(a).cliques_whatsapp>0).sort((a,b)=>um(b).cliques_whatsapp-um(a).cliques_whatsapp).slice(0,5);return '<div class="box"><h3>Anúncios que mais chamaram</h3>'+(t.map(a=>`<p>${esc(a.titulo)}: <b>${um(a).cliques_whatsapp}</b></p>`).join('')||vazio)+'</div>'})()+'<button class="btn" data-a="ofertasagora">🔔 Avisar as ofertas de hoje agora</button><p class="meta">Uma vez por dia. Se não tocar, o aviso sai sozinho ao meio-dia.</p>';
+  if(aba==='inicio'){
+    const hojeFila=agendar(fila,divs.filter(d=>d.situacao==='postado'&&d.postado_em&&diaDe(d.postado_em)===hoje()),grupos)[0]?.itens.length||0;
+    const fazer=[['divu',hojeFila,'📣','divulgação para postar','divulgações para postar'],['pags',divs.filter(d=>d.situacao==='pendente'&&d.plano==='paga'&&!d.pago).length,'💰','pagamento para conferir','pagamentos para conferir'],['chat',semResposta,'💬','conversa sem resposta','conversas sem resposta'],['den',abertas,'🚩','denúncia aberta','denúncias abertas']].filter(x=>x[1]);
+    h='<div class="box fazer"><h3>Para fazer hoje</h3>'+(fazer.map(([k,q,i,um1,varios])=>`<button class="tarefa" data-a="aba" data-id="${k}"><span>${i} <b>${q}</b> ${q===1?um1:varios}</span><span>›</span></button>`).join('')||'<p class="meta">✅ Tudo em dia.</p>')+'</div><div class="stats tres">'+[[vend.length,'vendedores'],[an.filter(a=>dias(a)>0).length,'anúncios no ar'],[ac.length,'pessoas que entraram'],[ac.filter(x=>x.ultimo===hoje()).length,'pessoas hoje'],[soma(an,a=>um(a).cliques_whatsapp),'toques no WhatsApp']].map(x=>`<div class="box"><b>${x[0]}</b><span class="meta">${x[1]}</span></div>`).join('')+'</div>'+(()=>{const t=an.filter(a=>um(a).cliques_whatsapp>0).sort((a,b)=>um(b).cliques_whatsapp-um(a).cliques_whatsapp).slice(0,5);return '<div class="box"><h3>Anúncios que mais chamaram</h3>'+(t.map(a=>`<p>${esc(a.titulo)}: <b>${um(a).cliques_whatsapp}</b></p>`).join('')||vazio)+'</div>'})()+'<button class="btn" data-a="ofertasagora">🔔 Avisar as ofertas de hoje agora</button><p class="meta">Uma vez por dia. Se não tocar, o aviso sai sozinho ao meio-dia.</p>';
+  }
   const cartaoDivu=d=>{const a=d.anuncios||{},link=new URL('./#/anuncio/'+a.id,location.href).href,texto=a.titulo+' - '+precoAtual(a)+'\n'+a.descricao+'\nVeja no Tá na Praça: '+link,feitos=d.grupos_postados||[];
     const alvos=alvosDe(d,grupos),varios=alvos.length>0;
     const linha=g=>{const ok=feitos.includes(g.id);return `<button class="btn${ok?'':' line'}" data-a="nogrupo" data-id="${d.id}" data-g="${esc(g.id)}" aria-pressed="${ok}">${ok?'✅ Já postado: ':'⬜ Falta: '}${esc(g.nome)}</button>${g.link?`<a class="link" style="display:block;text-align:center;margin:-2px 0 10px" target="_blank" rel="noopener" href="${esc(g.link)}">Abrir este grupo</a>`:''}`};

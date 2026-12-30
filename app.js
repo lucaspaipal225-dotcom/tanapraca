@@ -301,5 +301,5 @@ document.addEventListener('click',async ev=>{
   try{await acoes[el.dataset.a](el)}catch(e){console.error(e);toast(MENSAGENS[e.message]||'Não deu certo: '+e.message)}
   el.disabled=false;
 });
-document.addEventListener('change',ev=>{if(ev.target.id==='ddestino'){const m=ev.target.value==='meu';$('#dlink').hidden=!m;$('label[for=dlink]').hidden=!m}});
+document.addEventListener('change',ev=>{if(ev.target.id==='dmeu')$('#dmeus').hidden=!ev.target.checked});
 document.addEventListener('input',ev=>{if(ev.target.id==='q'){filtro.q=ev.target.value;filtrar()}});

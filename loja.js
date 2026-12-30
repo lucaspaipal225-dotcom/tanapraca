@@ -61,13 +61,15 @@ Object.assign(telas,{
   const [an,peds]=await Promise.all([listarAnuncios('&vendedor_id=eq.'+sessao.id),db('divulgacoes?select=*,anuncios(titulo)&order=criado_em.desc&limit=20&vendedor_id=eq.'+sessao.id)]);
   const semana=peds.filter(p=>p.plano==='gratis'&&p.situacao!=='recusado'&&Date.now()-new Date(p.criado_em)<7*864e5);
   const usada=semana.length>=aj.gratis_semana?semana[semana.length-1]:null;
-  const historico=peds.length?'<h2>Meus pedidos</h2>'+peds.map(p=>`<div class="box"><b>${esc(p.anuncios?.titulo)}</b><div class="meta">${p.destino==='meu'?'No meu grupo':'Grupos do Tá na Praça'} · ${quando(p.criado_em)}</div><span class="tag${p.situacao==='recusado'?' red':''}">${p.plano==='paga'&&!p.pago?'Falta pagar R$ '+Number(p.valor):SITUACOES[p.situacao]}</span></div>`).join(''):'';
+  const historico=peds.length?'<h2>Meus pedidos</h2>'+peds.map(p=>`<div class="box"><b>${esc(p.anuncios?.titulo)}</b><div class="meta">${{meu:'Nos meus grupos',ambos:'Meus grupos e Tá na Praça'}[p.destino]||'Grupos do Tá na Praça'} · ${quando(p.criado_em)}</div><span class="tag${p.situacao==='recusado'?' red':''}">${p.plano==='paga'&&!p.pago?'Falta pagar R$ '+Number(p.valor):SITUACOES[p.situacao]}</span></div>`).join(''):'';
+  /* os grupos do último pedido já vêm preenchidos */
+  const ult=peds.find(p=>p.destino!=='praca'),meus=ult?(ult.links?.length?ult.links:[ult.link]).filter(Boolean):[];
   let corpo;
   if(usada&&!aj.cobranca)corpo=`<div class="box">Você já pediu a divulgação grátis desta semana. O próximo pedido libera em ${Math.max(1,Math.ceil((new Date(usada.criado_em).getTime()+7*864e5-Date.now())/864e5))} dia(s).</div>`;
   else if(!an.length)corpo='<div class="vazio">Primeiro publique um anúncio.</div><a class="btn" href="#/anunciar">Anunciar</a>';
   else corpo=`<p>${usada?'Você já usou a grátis desta semana.':'A equipe divulga um anúncio seu sem pagar nada, '+aj.gratis_semana+' vez(es) por semana.'}</p><label for="danuncio">Qual anúncio?</label><select class="in" id="danuncio">${an.map(a=>`<option value="${a.id}"${a.id===id?' selected':''}>${esc(a.titulo)}</option>`).join('')}</select>
-  <label for="ddestino">Onde divulgar?</label><select class="in" id="ddestino"><option value="meu">Em um grupo meu (coloco o link)</option><option value="praca">Nos grupos do Tá na Praça</option></select>
-  ${campo('dlink','Link do grupo do WhatsApp','type="url" inputmode="url" placeholder="https://chat.whatsapp.com/..."')}<p class="meta">A equipe pede para entrar no grupo e só posta se o administrador aceitar.</p>${usada?'':'<button class="btn" data-a="pedir">Pedir divulgação grátis</button>'}${aj.cobranca?`<button class="btn line" data-a="pedir" data-v="paga">Divulgação paga: R$ ${Number(aj.preco)}</button>${aj.pix?`<p class="meta">Pix: ${esc(aj.pix)}. Entra na fila depois que a equipe confirmar.</p>`:''}`:''}`;
+  <p><b>Onde divulgar?</b> Pode marcar os dois.</p><label class="check"><input type="checkbox" id="dpraca" checked><span>Nos grupos do Tá na Praça</span></label><label class="check"><input type="checkbox" id="dmeu"${meus.length?' checked':''}><span>Nos meus grupos (coloco o link)</span></label>
+  <div id="dmeus"${meus.length?'':' hidden'}>${[0,1,2].map(n=>campo('dlink'+n,'Link do grupo '+(n+1)+(n?' (opcional)':''),'type="url" inputmode="url" placeholder="https://chat.whatsapp.com/..."',meus[n]||'')).join('')}<p class="meta">A equipe pede para entrar no grupo e só posta se o administrador aceitar.</p></div>${usada?'':'<button class="btn" data-a="pedir">Pedir divulgação grátis</button>'}${aj.cobranca?`<button class="btn line" data-a="pedir" data-v="paga">Divulgação paga: R$ ${Number(aj.preco)}</button>${aj.pix?`<p class="meta">Pix: ${esc(aj.pix)}. Entra na fila depois que a equipe confirmar.</p>`:''}`:''}`;
   return barra('Divulgação grátis','#/conta')+`<div class="pad">${corpo}${historico}</div>`;
  },
 });
@@ -97,9 +99,10 @@ Object.assign(acoes,{
  async pedidost(el){await db('pedidos?id=eq.'+el.dataset.id,{method:'PATCH',body:{situacao:el.dataset.v}});mostrar()},
  async defender(el){await rpc('defender',{p_id:el.dataset.id,p_texto:val('df-'+el.dataset.id)});toast('Defesa enviada.')},
  async pedir(el){
-  const destino=val('ddestino'),link=val('dlink');
-  if(destino==='meu'&&!/^https:\/\/chat\.whatsapp\.com\/[A-Za-z0-9_?=&.\/-]+$/.test(link))return toast('Cole o link do grupo (começa com https://chat.whatsapp.com/).');
-  await db('divulgacoes',{method:'POST',body:{anuncio_id:val('danuncio'),destino,link:destino==='meu'?link:'',plano:el.dataset.v||'gratis'}});
+  const meu=$('#dmeu').checked,praca=$('#dpraca').checked,links=meu?[0,1,2].map(n=>val('dlink'+n).trim()).filter(Boolean):[];
+  if(!meu&&!praca)return toast('Marque onde quer divulgar.');
+  if(meu&&(!links.length||links.some(l=>!/^https:\/\/chat\.whatsapp\.com\/[A-Za-z0-9_?=&.\/-]+$/.test(l))))return toast('Cole o link do grupo (começa com https://chat.whatsapp.com/).');
+  await db('divulgacoes',{method:'POST',body:{anuncio_id:val('danuncio'),destino:meu&&praca?'ambos':meu?'meu':'praca',link:links[0]||'',links,plano:el.dataset.v||'gratis'}});
   toast('Pedido enviado. A equipe vai divulgar.');mostrar();
  }
 });
