@@ -67,7 +67,8 @@ const quando=d=>new Date(d).toLocaleString('pt-BR',{day:'2-digit',month:'2-digit
 const capa=a=>a.fotos.length?`<img src="${esc(foto(a.fotos[0]))}" alt="" loading="lazy">`:(CATS[a.categoria]||['','📦'])[1];
 const precoAtual=a=>emOferta(a)&&a.preco_oferta?a.preco_oferta:a.preco;
 /* na oferta: preço normal riscado em cima, preço de hoje embaixo */
-const precoHtml=a=>precoAtual(a)!==a.preco?`<s>${esc(a.preco)}</s><br>${esc(precoAtual(a))}`:esc(a.preco);
+const reais=p=>/^\s*\d/.test(p||'')?'R$ '+p:p||'';
+const precoHtml=a=>precoAtual(a)!==a.preco?`<s>${esc(reais(a.preco))}</s><br>${esc(reais(precoAtual(a)))}`:esc(reais(a.preco));
 const cartao=a=>`<a class="card" href="#/anuncio/${a.id}"><div class="foto">${capa(a)}</div><div class="tx">${a.tipo==='procuro'?'<span class="tag">Procuro</span>':''}${falta(a)?`<span class="tag red">${rotuloFalta(a)}</span>`:''}${emOferta(a)?'<span class="tag">🔥 Hoje</span>':''}<b>${esc(a.titulo)}</b><div class="preco">${precoHtml(a)}</div><div class="meta">📍 ${esc(a.local)}</div></div></a>`;
 const grade=l=>l.length?'<div class="grid">'+l.map(cartao).join('')+'</div>':'<div class="vazio">Nenhum anúncio aqui ainda.</div>';
 const avisoBox=(a,adm)=>`<div class="box"><span class="tag">${esc(a.tipo)}</span>${a.cancelado?'<span class="tag red">Cancelado</span>':''}${a.foto?`<img class="fa" src="${esc(foto(a.foto))}" alt="" loading="lazy">`:''}<h3>${esc(a.titulo)}</h3><p><b>${quando(a.quando)}</b><br>${esc(a.detalhes)}</p>${adm?`<button class="btn line" data-a="cancelar" data-id="${a.id}" data-v="${!a.cancelado}">${a.cancelado?'Reativar':'Cancelar aviso'}</button>`:`<a class="btn line" target="_blank" rel="noopener" href="https://wa.me/?text=${encodeURIComponent((a.cancelado?'CANCELADO: ':'')+a.titulo+'\n'+quando(a.quando)+'\n'+a.detalhes+'\nAviso do Tá na Praça')}">Mandar no WhatsApp</a>`}</div>`;
@@ -103,11 +104,10 @@ const telas={
   if(of.length){const r=new Date().getHours()%of.length;of.push(...of.splice(0,r))}
   const segue=pega('segue',[]),nov=an.filter(a=>segue.includes(a.vendedor_id)).slice(0,6),cart=pega('cart',[]);
   const faixa=(t,l)=>l.length?`<h2>${t}</h2><div class="faixa">${l.map(cartao).join('')}</div>`:'';
-  return {html:`<div class="hero"><h1>Tá na Praça</h1><p>Compre • Venda • Fique sabendo</p><p>📍 Nova Mamoré e região</p></div><div class="pad">
+  return {html:`<div class="hero"><h1>Tá na Praça</h1><p>Compre • Venda • Fique sabendo</p><p>📍 Nova Mamoré e região</p><button class="sino" data-a="avisos">${pega('avisos')?'🔕 Desativar avisos':'🔔 Ativar avisos'}</button></div><div class="pad">
   <input class="busca" id="q" type="search" aria-label="Buscar" placeholder="O que você está procurando?" value="${esc(filtro.q)}">
   <div class="pills">${[['','Todos'],...Object.entries(CATS).map(([k,v])=>[k,v[1]+' '+v[0]])].map(([k,n])=>`<button class="pill${filtro.cat===k?' on':''}" data-a="cat" data-id="${k}">${n}</button>`).join('')}</div>
   ${cart.length?`<a class="btn" href="#/carrinho">🛒 Ver carrinho (${cart.length})</a>`:''}${pega('pedidos',[]).length?'<a class="btn line" href="#/pedidos">📦 Meus pedidos</a>':''}
-  <button class="btn line" data-a="avisos">${pega('avisos')?'🔕 Desativar avisos':'🔔 Ativar avisos no celular'}</button>
   ${faixa('🔥 Oferta do dia',of)}${faixa('Novidades de quem você segue',nov)}
   <h2>Avisos da cidade</h2>${av.length?'<div class="avisos">'+av.map(a=>avisoBox(a)).join('')+'</div>':'<div class="meta">Nenhum aviso no momento.</div>'}
   <h2>Anúncios</h2><div class="pills">${[['ofereco','Ofereço'],['procuro','Procuro']].map(([k,n])=>`<button class="pill${filtro.tipo===k?' on':''}" data-a="tipoaba" data-id="${k}">${n}</button>`).join('')}</div><div id="res"></div>
@@ -216,7 +216,7 @@ const acoes={
   let s=await sw.pushManager.getSubscription();
   if(pega('avisos')){
     if(s){await rpc('desinscrever',{p_endpoint:s.endpoint});await s.unsubscribe()}
-    poe('avisos',false);el.textContent='🔔 Ativar avisos no celular';return toast('Avisos desativados.');
+    poe('avisos',false);el.textContent='🔔 Ativar avisos';return toast('Avisos desativados.');
   }
   if(await Notification.requestPermission()!=='granted')return toast('Os avisos estão bloqueados. Libere as notificações nas configurações do navegador.');
   const {chave}=await avisar({tipo:'chave'});
