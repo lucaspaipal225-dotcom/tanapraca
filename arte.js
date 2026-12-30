@@ -89,6 +89,14 @@ async function fazerCatalogo(anuncios,loja){
   return montarPdf(paginas);
 }
 
+/* a imagem não tem botão: a legenda leva o link direto para o WhatsApp do vendedor */
+function legendaBanner(a){
+  const f=a.vendedores?.whatsapp,preco=precoAtual(a);
+  return [a.titulo+(preco?' - '+preco:''),
+    f?'👉 Chamar o vendedor: https://wa.me/'+zap(f)+'?text='+encodeURIComponent('Oi! Vi no Tá na Praça: '+a.titulo):'',
+    'Veja no Tá na Praça: '+location.origin+location.pathname.replace('painel.html','')+'#/anuncio/'+a.id].filter(Boolean).join('\n');
+}
+
 /* mostra o arquivo pronto com os botões de baixar e compartilhar */
 let pronto=null;
 const noApp=()=>!!window.Praca,appAntigo=()=>PAINEL&&!noApp()&&/; wv\)/.test(navigator.userAgent);
@@ -138,7 +146,7 @@ Object.assign(acoes,{
   toast('Montando o banner…');
   const a=(await db('anuncios?select=*,vendedores(nome,whatsapp)&id=eq.'+el.dataset.id))[0];
   if(!a)return toast('Anúncio não encontrado.');
-  mostrarArte(await fazerBanner(a,a.vendedores?.nome,a.vendedores?.whatsapp),'oferta-'+nomeArq(a.titulo)+'.jpg');
+  mostrarArte(await fazerBanner(a,a.vendedores?.nome,a.vendedores?.whatsapp),'oferta-'+nomeArq(a.titulo)+'.jpg',legendaBanner(a),el.dataset.div);
  },
  async catalogo(){
   const l=(telas.meus||[]).filter(a=>a.tipo==='ofereco'&&dias(a)>0&&!a.vendido&&!falta(a)).slice(0,60);
