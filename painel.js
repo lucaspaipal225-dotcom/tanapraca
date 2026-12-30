@@ -23,6 +23,8 @@ function agendar(fila,postados,grupos){
 }
 const notificar=async id=>{try{const r=await avisar({tipo:'aviso',id});toast('Aviso enviado para '+r.enviados+' celular(es).')}catch(e){toast('Salvo, mas a notificação não saiu.')}};
 telas.equipe=async function(){
+  /* o painel só abre dentro do aplicativo do dono, nunca pelo navegador */
+  if(!noApp())return `<div class="bar"><h1>Tá na Praça</h1></div><div class="vazio">Esta área só abre pelo aplicativo da equipe.<a class="btn" href="./">Ir para a Praça</a></div>`;
   if(!sessao)return `<div class="bar"><h1>Painel da equipe</h1></div><div class="pad"><div class="box"><h3>Entrar</h3>${campo('mail','E-mail','type="email" autocomplete="email"')}${campo('senha','Senha','type="password" autocomplete="current-password"')}<button class="btn" data-a="entrar">Entrar</button></div></div>`;
   if(!equipe)return `<div class="bar"><h1>Painel da equipe</h1></div><div class="vazio">Esta conta não tem acesso ao painel.<button class="btn" data-a="sair">Sair</button><a class="btn line" href="./">Ir para a Praça</a></div>`;
   const dono=papel==='dono',titulo=dono?'Painel do dono':'Atendente';
