@@ -31,6 +31,7 @@ public class MainActivity extends Activity {
         WebSettings s = web.getSettings();
         s.setJavaScriptEnabled(true);
         s.setDomStorageEnabled(true);
+        s.setCacheMode(WebSettings.LOAD_NO_CACHE); // sempre a versão mais nova do painel
         web.addJavascriptInterface(new Arquivos(), "Praca"); // baixar e compartilhar banner
         web.setWebChromeClient(new WebChromeClient() { // permite as perguntas de confirmação e a escolha de fotos
             @Override
